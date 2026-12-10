@@ -45,11 +45,10 @@ func (s *Session) controlLoop() {
 		}
 
 		if closeCause == nil {
-			for sequence, pending := range s.pending {
-				if pending.settled || now.Before(pending.deadline) {
-					continue
-				}
-				pending.settled = true
+			// The deadline list is ordered, so only expired heads are visited.
+			for pending := s.deadlineHead; pending != nil && !now.Before(pending.deadline); pending = s.deadlineHead {
+				sequence := pending.sequence
+				s.settlePendingLocked(pending)
 				if s.deadlineSettlementObserver != nil {
 					// Internal terminal settlement time, never user callback start.
 					s.deadlineSettlementObserver(pending.deadline, time.Now())
@@ -170,10 +169,8 @@ func (s *Session) nextDeadlineLocked() time.Time {
 	if s.state == SessionStateBound && s.enquireLinkOutstanding {
 		consider(s.enquireLinkDeadline)
 	}
-	for _, pending := range s.pending {
-		if !pending.settled {
-			consider(pending.deadline)
-		}
+	if s.deadlineHead != nil {
+		consider(s.deadlineHead.deadline)
 	}
 	if s.state == SessionStateBound && s.config.enquireLinkIdleInterval > 0 &&
 		!s.enquireLinkQueued && !s.enquireLinkOutstanding {

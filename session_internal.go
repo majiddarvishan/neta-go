@@ -89,10 +89,16 @@ type outboundFrame struct {
 type pendingRequest struct {
 	completion     CompletionHandler
 	deadline       time.Time
+	sequence       uint32
 	settled        bool
 	writerClaimed  bool
 	requestCredit  bool
 	creditReleased bool
+
+	// Intrusive deadline-list links (REV-P03); valid while linked.
+	linked       bool
+	deadlinePrev *pendingRequest
+	deadlineNext *pendingRequest
 }
 
 type bindDecision struct {
@@ -143,6 +149,8 @@ type Session struct {
 	protocolVersion           ProtocolVersion
 	sequence                  wire.SequenceGenerator
 	pending                   map[uint32]*pendingRequest
+	deadlineHead              *pendingRequest // earliest unsettled Request deadline
+	deadlineTail              *pendingRequest
 	appQueue                  []*outboundFrame
 	controlQueue              []*outboundFrame
 	barrierQueue              []*outboundFrame
@@ -547,6 +555,75 @@ func (s *Session) enqueueCallbackWithDispatchLock(class callbackClass, task call
 	return accepted
 }
 
+// addPendingLocked registers an admitted Request and links it into the
+// deadline list ordered by deadline. A Session's RequestTimeout is constant
+// and admissions are serialized by mu, so a new Request normally appends at
+// the tail in O(1); the backward walk only keeps the order correct otherwise.
+// It reports whether the Request became the earliest deadline.
+func (s *Session) addPendingLocked(sequence uint32, pending *pendingRequest) bool {
+	pending.sequence = sequence
+	s.pending[sequence] = pending
+	if pending.settled || pending.linked {
+		return false
+	}
+	after := s.deadlineTail
+	for after != nil && after.deadline.After(pending.deadline) {
+		after = after.deadlinePrev
+	}
+	pending.linked = true
+	pending.deadlinePrev = after
+	if after == nil {
+		pending.deadlineNext = s.deadlineHead
+		s.deadlineHead = pending
+	} else {
+		pending.deadlineNext = after.deadlineNext
+		after.deadlineNext = pending
+	}
+	if pending.deadlineNext == nil {
+		s.deadlineTail = pending
+	} else {
+		pending.deadlineNext.deadlinePrev = pending
+	}
+	return s.deadlineHead == pending
+}
+
+// settlePendingLocked marks a Request terminal and removes it from the
+// deadline list; its map entry remains until the Completion releases it.
+func (s *Session) settlePendingLocked(pending *pendingRequest) {
+	pending.settled = true
+	s.unlinkDeadlineLocked(pending)
+}
+
+func (s *Session) unlinkDeadlineLocked(pending *pendingRequest) {
+	if !pending.linked {
+		return
+	}
+	if pending.deadlinePrev == nil {
+		s.deadlineHead = pending.deadlineNext
+	} else {
+		pending.deadlinePrev.deadlineNext = pending.deadlineNext
+	}
+	if pending.deadlineNext == nil {
+		s.deadlineTail = pending.deadlinePrev
+	} else {
+		pending.deadlineNext.deadlinePrev = pending.deadlinePrev
+	}
+	pending.deadlinePrev = nil
+	pending.deadlineNext = nil
+	pending.linked = false
+}
+
+// resetPendingLocked drops every pending Request record and the deadline list.
+func (s *Session) resetPendingLocked() {
+	for p := s.deadlineHead; p != nil; {
+		next := p.deadlineNext
+		p.deadlinePrev, p.deadlineNext, p.linked = nil, nil, false
+		p = next
+	}
+	s.deadlineHead, s.deadlineTail = nil, nil
+	s.pending = make(map[uint32]*pendingRequest)
+}
+
 func (s *Session) signalControl() {
 	select {
 	case s.wake <- struct{}{}:
@@ -808,7 +885,7 @@ func (s *Session) beginClose(cause error, forced bool) {
 			if pending.settled {
 				continue
 			}
-			pending.settled = true
+			s.settlePendingLocked(pending)
 			terminalTasks = append(terminalTasks, s.completionTaskLocked(
 				sequence, pending, Response{Sequence: sequence}, terminalErr,
 			))
@@ -865,7 +942,7 @@ func (s *Session) finishClose() {
 	}
 	s.state = SessionStateClosed
 	cause := s.closeCause
-	s.pending = make(map[uint32]*pendingRequest)
+	s.resetPendingLocked()
 	s.appQueue = nil
 	s.controlQueue = nil
 	s.barrierQueue = nil

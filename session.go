@@ -92,11 +92,15 @@ func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uin
 	// RequestTimeout starts at successful FIFO admission, not before the
 	// payload snapshot or while capacity is still being reserved.
 	pending.deadline = time.Now().Add(s.config.requestTimeout)
-	s.pending[sequence] = pending
+	earliest := s.addPendingLocked(sequence, pending)
 	s.finishAdmissionLocked()
 	s.mu.Unlock()
 
-	s.signalControl()
+	// The control timer already covers any earlier deadline; wake it only
+	// when this Request became the earliest one (REV-P03).
+	if earliest {
+		s.signalControl()
+	}
 	return sequence, nil
 }
 
@@ -155,7 +159,6 @@ func (s *Session) SendNoWait(payload []byte) (uint32, error) {
 	}
 	s.finishAdmissionLocked()
 	s.mu.Unlock()
-	s.signalControl()
 	return sequence, nil
 }
 
@@ -209,7 +212,6 @@ func (s *Session) SendResponse(sequence uint32, payload []byte, status uint8) er
 	}
 	s.finishAdmissionLocked()
 	s.mu.Unlock()
-	s.signalControl()
 	return nil
 }
 
@@ -341,7 +343,7 @@ func (s *Session) completeRequestWithCharge(sequence uint32, response Response, 
 		charge.release()
 		return
 	}
-	pending.settled = true
+	s.settlePendingLocked(pending)
 	task := s.completionTaskWithChargeLocked(sequence, pending, response, resultErr, charge)
 	s.mu.Unlock()
 
@@ -350,7 +352,6 @@ func (s *Session) completeRequestWithCharge(sequence uint32, response Response, 
 	if !accepted {
 		s.beginClose(ErrCapacity, true)
 	}
-	s.signalControl()
 }
 
 func (s *Session) completionTaskLocked(sequence uint32, pending *pendingRequest, response Response, resultErr error) callbackTask {
@@ -378,9 +379,9 @@ func (s *Session) releasePending(sequence uint32, pending *pendingRequest) {
 	if current := s.pending[sequence]; current == pending {
 		delete(s.pending, sequence)
 	}
+	s.unlinkDeadlineLocked(pending)
 	s.releaseRequestCreditLocked(pending)
 	s.mu.Unlock()
-	s.signalControl()
 }
 
 func streamFrameSize(payload []byte) (uint64, error) {

@@ -198,6 +198,10 @@ func (s *Session) handleInboundFrame(inbound inboundFrame) error {
 	role := s.role
 	s.noteActivityLocked()
 	s.mu.Unlock()
+	// Correctness would allow skipping this wake for Bound traffic (the idle
+	// probe is re-evaluated when the timer fires), but measurements show the
+	// wake keeps a runtime P spinning and lowers single-request round-trip
+	// latency on multi-core hosts; with O(1) deadline lookup it is cheap.
 	s.signalControl()
 
 	switch state {
@@ -599,6 +603,7 @@ func (s *Session) writerLoop() {
 		batch = batch[:0]
 		buffers = buffers[:0]
 		batchBytes := 0
+		wakeControl := false
 		for len(batch) < maxWriteBatchFrames {
 			queue := s.nextOutboundLocked()
 			if queue == nil {
@@ -614,7 +619,11 @@ func (s *Session) writerLoop() {
 			batch = append(batch, item)
 			buffers = append(buffers, item.bytes)
 			batchBytes += len(item.bytes)
+			if item.control {
+				wakeControl = true
+			}
 			if item.endsWriteBatch() {
+				wakeControl = true
 				break
 			}
 		}
@@ -640,7 +649,10 @@ func (s *Session) writerLoop() {
 			}
 		}
 		s.mu.Unlock()
-		s.signalControl()
+		// Application-only batches change no control deadline (REV-P03).
+		if wakeControl || err != nil {
+			s.signalControl()
+		}
 
 		if err != nil {
 			if errors.Is(err, ErrWriteTimeout) {

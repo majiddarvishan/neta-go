@@ -30,7 +30,7 @@ func BenchmarkPendingDeadlineDetection(b *testing.B) {
 			}
 			defer func() {
 				session.mu.Lock()
-				session.pending = make(map[uint32]*pendingRequest)
+				session.resetPendingLocked()
 				session.mu.Unlock()
 				session.Close()
 				_ = peer.Close()
@@ -44,9 +44,9 @@ func BenchmarkPendingDeadlineDetection(b *testing.B) {
 			session.mu.Lock()
 			guardDeadline := time.Now().Add(time.Hour)
 			for i := 1; i < population; i++ {
-				session.pending[uint32(i)] = &pendingRequest{
+				session.addPendingLocked(uint32(i), &pendingRequest{
 					deadline: guardDeadline, writerClaimed: true,
-				}
+				})
 			}
 			session.deadlineSettlementObserver = func(deadline, settledAt time.Time) {
 				delay := settledAt.Sub(deadline)
@@ -62,11 +62,11 @@ func BenchmarkPendingDeadlineDetection(b *testing.B) {
 			for i := 0; i < b.N; i++ {
 				sequence := uint32(population + i + 1)
 				session.mu.Lock()
-				session.pending[sequence] = &pendingRequest{
+				session.addPendingLocked(sequence, &pendingRequest{
 					deadline:      time.Now().Add(2 * time.Millisecond),
 					writerClaimed: true,
 					completion:    func(Response, error) {},
-				}
+				})
 				session.mu.Unlock()
 				session.signalControl()
 				select {
@@ -110,13 +110,13 @@ func TestQA004DeadlineSettlementPrecedesBlockedCompletion(t *testing.T) {
 	session.deadlineSettlementObserver = func(_ time.Time, at time.Time) {
 		settled <- at
 	}
-	session.pending[100] = &pendingRequest{
+	session.addPendingLocked(100, &pendingRequest{
 		deadline: deadline, writerClaimed: true,
 		completion: func(Response, error) {
 			close(completionStarted)
 			<-release
 		},
-	}
+	})
 	session.mu.Unlock()
 	session.signalControl()
 	var settlement time.Time

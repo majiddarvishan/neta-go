@@ -927,8 +927,9 @@ soakComplete:
 // Keep the result observable to prevent elimination of the measured scan.
 var deadlineScanBenchmarkSink time.Time
 
-// BenchmarkPendingDeadlineScan isolates the existing O(N) pending-deadline
-// search under the same Session mutex used by controlLoop. It deliberately
+// BenchmarkPendingDeadlineScan isolates the next-deadline lookup under the
+// same Session mutex used by controlLoop. Since REV-P03 it is O(1) in the
+// pending population (ordered deadline list head). It deliberately
 // does not simulate network traffic or establish a production SLA.
 func BenchmarkPendingDeadlineScan(b *testing.B) {
 	for _, pendingCount := range []int{0, 1, 32, 128, 512, 2048, 8192} {
@@ -942,7 +943,7 @@ func BenchmarkPendingDeadlineScan(b *testing.B) {
 			}
 			deadline := time.Now().Add(time.Minute)
 			for i := 1; i <= pendingCount; i++ {
-				session.pending[uint32(i)] = &pendingRequest{deadline: deadline}
+				session.addPendingLocked(uint32(i), &pendingRequest{deadline: deadline})
 			}
 
 			b.ReportAllocs()
