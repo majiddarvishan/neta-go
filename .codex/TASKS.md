@@ -131,6 +131,42 @@ This file is the **single canonical implementation task tracker** for `neta-go`.
 
 **Nonnegotiable boundary:** QA004-QA005 Source-V1 anchor `9b7b2318f73d173a99d22489042f84f8ce58b745` unchanged. No new baseline, production edit, heavy qualification, mandatory gate or tag/release approved.
 
+### Architecture / Performance / Usability review backlog — 2026-12-10 (PROPOSED, NOT AUTHORIZED)
+
+Source: [architecture/performance/usability review](NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md) of `main` `d81608f` (runtime code identical to `v1.0.0`). Owner goal: **ease of use + high performance**. These are proposals only: each task needs explicit owner authorization before implementation; tasks marked **[OD]** also supersede or extend an existing owner decision. They are a separate improvement backlog and are **not** counted in the 17 normalized Phase Q packages. Wire format must not change; Public API changes must be additive (target `v1.1.0`). Every performance task records before/after advisory `benchstat` evidence (no SLA/baseline claim).
+
+**Performance (no Public API change)**
+- [ ] **REV-P01 P0 — Writer batching:** drain all ready frames per wake (preserving control → app → barrier order, bounded by count/bytes) and write them with `net.Buffers`/`writev` in one syscall; set the write deadline once per batch. Reconcile per-batch Write timeout with API-002. Evidence: Phase 8 CPU profile `Syscall6` ≈35% flat.
+- [ ] **REV-P02 P0 — Buffered reader:** per-Session `bufio.Reader` (budget accounted); arm the Frame Assembly deadline only when a frame is partially buffered, anchored at its first byte (same contract). Removes 1-byte + 9-byte + body reads and 2× `SetReadDeadline` per frame.
+- [ ] **REV-P03 P0 [OD supersedes QA-004 "linear scan preserved"] — O(1) request deadlines:** per-Session `requestTimeout` is constant, so deadlines are admission-ordered; keep a FIFO and inspect only its head. Stop waking the control loop on every Send/Read/Write; arm the timer only when the head changes. Current cost: 2.3 µs (128 pending) … 10 µs (512) per wake under `mu`+`dispatchMu`. Validate with `BenchmarkPendingDeadlineDetection`.
+- [ ] **REV-P04 P1 — Allocation diet (target ≤8 allocs/op RR, from 15–21):** merge `pendingRequest` into the outbound record; replace `run`/`cancel` closures in `callbackTask` with typed task data; ring buffers for app/control/callback queues; build outbound frames without zeroing the payload area (`append`-based copy, removes `memclr` ≈20% on large payloads). No inbound pooling (PERF-002 A).
+- [ ] **REV-P05 P1 — Lock reduction:** single ledger transaction per reserve/release (today release takes the owner lock twice); atomic hot getters (`State`, `ProtocolVersion`, `SystemID`, `CurrentSession`); shard the owner-wide `callbackWorkerPool.mu`; mutex profile at `-cpu 4,8,16` before/after.
+- [ ] **REV-P06 P1 [OD if inline callbacks] — Multi-core scaling:** single-Session RR is slower with more CPUs (local 25.2k → 9.7k ops/s at `-cpu 1` → `4`; Phase 8 CI 82.9k → 61.2k). Investigate with `go tool trace` after P01–P03; if insufficient, evaluate opt-in inline/short-spin Completion delivery (conflicts with Q-003-R1 → owner decision).
+- [ ] **REV-P07 P2 [OD, API addition] — Optional ownership-transfer send** (e.g. `SendRequestOwned`) to avoid the outbound snapshot copy for large payloads (today ≈4 full copies per 1 MiB round trip).
+
+**Ease of use (additive Public API, v1.1.0)**
+- [ ] **REV-U01 P0 [OD API] — Synchronous helper** `Session.Request(ctx, payload) (Response, error)` built on `SendRequest`; ctx cancellation ends the wait only, Completion still settles exactly once.
+- [ ] **REV-U02 P0 [OD API] — Client send methods** `Client.SendRequest`, `Client.SendNoWait`, `Client.Request(ctx, …)` resolving the current Bound Session (`ErrNotBound` when disconnected).
+- [ ] **REV-U03 P1 [OD API] — Server lookup** `Server.Session(systemID) (*Session, bool)` and `Server.Sessions()` snapshot (removes the parallel registry every router needs).
+- [ ] **REV-U04 P1 [OD API] — Small API polish:** exported `StatusOK`/`StatusFailed`; sentinel error for nil `CompletionHandler`.
+- [ ] **REV-U05 P1 — Option tiers:** document Basic (~6) / Tuning / Advanced tiers of the 60 options; consider additive grouped options (e.g. `WithClientWorkers(app, completion, onClose)`); remove nothing in v1.
+- [ ] **REV-U06 P1 [OD API] — Pluggable transport:** `WithClientDialer(func(ctx, network, addr) (net.Conn, error))` and `WithServerListener(net.Listener)` for TLS, Unix sockets and in-memory tests.
+- [ ] **REV-U07 P2 [OD API] — Observability:** `Session.Stats()` / `Client.Stats()` / `Server.Stats()` (queues, pending, bytes, frames, workers, OnClose credits) and optional `*slog.Logger` for lifecycle events.
+- [ ] **REV-U08 P2 [OD] — Optional callback drain on Stop** (wait for in-flight user callbacks up to ctx) for simpler graceful shutdown.
+- [ ] **REV-U09 P2 — README simplification:** remove the stale RC-pinning section, ≤20-line quick start (after U01/U02), link a single Tuning page.
+
+**Security / robustness**
+- [ ] **REV-S01 P1 — TLS guidance and example** once REV-U06 lands; keep "Bind is not authentication" prominent.
+- [ ] **REV-S02 P2 [OD default change] — Pre-Bind DoS hardening:** 128 slots × 30 s lets idle sockets block new admissions; consider shorter default Pre-Bind timeout (5–10 s) and/or per-remote-IP pending limit.
+- [ ] **REV-S03 P2 — Accept loop backoff:** replace deprecated `net.Error.Temporary()` + fixed 5 ms sleep with capped exponential backoff.
+
+**Code quality / maintainability**
+- [ ] **REV-Q01 P1 — CI linters:** add `staticcheck` and `govulncheck` (non-required job first).
+- [ ] **REV-Q02 P2 — Small cleanups:** empty `if` block in `newSessionWithResources`; `connectAttempt` returns `(error, bool)`; `errors.As` instead of type assertion in `writeFullFrameUntil`.
+- [ ] **REV-Q03 P2 — Session state model:** replace ~15 boolean handshake/probe flags with explicit sub-state structs after the performance work, guarded by existing race/interop tests.
+- [ ] **REV-Q04 P3 — Test organization:** rename process-ID test files (`qa007_*`, `phase_q_cor02_*`) by behaviour; split `session_test.go` (~70 KB).
+- [ ] **REV-D01 P3 [OD] — Documentation overhead:** single short `STATUS.md` replacing repeated status banners in README/TASKS/HANDOFF; archive historical entries (`.codex` ≈1.8 MB vs ≈6.5k production LOC).
+
 ---
 ## Phase 0 — Architecture and contract freeze
 

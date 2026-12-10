@@ -41,6 +41,14 @@ PV-02 version negotiation (future), PV-04/05 capability/version extensions (futu
 R-01 exact-SHA release evidence/gate review; R-02 protected-main policy & publisher preflight.
 P9-06 (publication) closed under owner override §85.
 
+### Improvement backlog (2026-12-10, PROPOSED, not authorized)
+Senior review for the owner goal "ease of use + high performance":
+`.codex/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md`; 24 tasks REV-P01…P07,
+REV-U01…U09, REV-S01…S03, REV-Q01…Q04, REV-D01 in `.codex/TASKS.md` (separate from the 17 Phase Q
+packages). Top items: writev batching (P01), buffered reader (P02), O(1) FIFO request deadlines (P03,
+supersedes QA-004 linear-scan decision), sync `Request(ctx)` (U01), Client send methods (U02),
+`Server.Session(id)` (U03), pluggable Dialer/Listener for TLS (U06).
+
 ## Pending housekeeping noted in HANDOFF
 - Branch cleanup after preserving unique docs (Q-COR-03 seed-replay note is now on main).
 - Pinex temporary branch `test/neta-go-qcor04-live-harness-2026-11-22` (in the C++ repo) — keep until

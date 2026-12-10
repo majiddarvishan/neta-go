@@ -31,6 +31,7 @@
 - [Phase Q — Strict ORD-EVID JSON](NETA_GO_ORD_JSON_STRICTNESS_2026-11-22.md)
 - [Phase Q — Q-COR-02 Bounded Harness](NETA_GO_QCOR02_BOUNDED_HARNESS_2026-11-22.md)
 - [Phase Q — Q-COR-03 Fuzz Seed Replay](NETA_GO_QCOR03_FUZZ_SEED_REPLAY_2026-11-22.md)
+- [بازبینی معماری، Performance و سادگی استفاده — 2026-12-10 (پیشنهادی؛ تسک‌های REV-*)](NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md)
 
 ## قاعده اعتبار منابع
 
