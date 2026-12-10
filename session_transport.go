@@ -516,8 +516,78 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 	}
 }
 
+// Writer batching bounds (REV-P01). A batch is written with one vectored
+// write and one write deadline. It never exceeds maxWriteBatchFrames frames,
+// nor maxWriteBatchBytes unless its first frame alone is larger, so the
+// WriteTimeout applies to at most max(one Frame, 64 KiB) of data.
+const (
+	maxWriteBatchFrames = 64
+	maxWriteBatchBytes  = 64 << 10
+)
+
+// nextOutboundLocked returns the queue holding the next frame in priority
+// order: control, then Application FIFO, then the Unbind barrier, which can
+// never pass a previously admitted Application frame.
+func (s *Session) nextOutboundLocked() *[]*outboundFrame {
+	switch {
+	case len(s.controlQueue) > 0:
+		return &s.controlQueue
+	case len(s.appQueue) > 0:
+		return &s.appQueue
+	case len(s.barrierQueue) > 0:
+		return &s.barrierQueue
+	}
+	return nil
+}
+
+// endsWriteBatch reports whether item must be the last frame of its batch:
+// frames with post-write actions or handshake/barrier semantics are written
+// alone at the end of a batch so later frames observe their completed effect.
+func (item *outboundFrame) endsWriteBatch() bool {
+	return item.afterWrite != nil || item.barrier || item.bindRequest || item.bindResponse || item.unbindRequest
+}
+
+func (s *Session) claimOutboundLocked(item *outboundFrame) {
+	if item.bindRequest {
+		s.bindRequestWriting = true
+	}
+	if item.bindResponse {
+		s.bindResponseWriting = true
+	}
+	if item.unbindRequest {
+		s.unbindRequestWriting = true
+	}
+	if item.controlSeq != 0 && item.controlSeq == s.enquireLinkSequence && s.enquireLinkQueued {
+		s.enquireLinkWriting = true
+	}
+	if item.requestSeq != 0 {
+		if pending := s.pending[item.requestSeq]; pending != nil {
+			pending.writerClaimed = true
+		}
+	}
+}
+
+func (s *Session) completeOutboundLocked(item *outboundFrame) {
+	if item.bindRequest {
+		s.bindRequestWriting = false
+		s.bindRequestSent = true
+	}
+	if item.bindResponse {
+		s.bindResponseWriting = false
+		s.bindResponseSent = true
+	}
+	if item.unbindRequest {
+		s.unbindRequestWriting = false
+		s.unbindRequestSent = true
+	}
+}
+
 func (s *Session) writerLoop() {
 	defer s.wg.Done()
+	var batch []*outboundFrame
+	var buffers net.Buffers
+	// pending is reused so passing its address to WriteTo allocates once.
+	pending := new(net.Buffers)
 	for {
 		s.mu.Lock()
 		for len(s.controlQueue) == 0 && len(s.appQueue) == 0 && len(s.barrierQueue) == 0 && !s.isClosingLocked() {
@@ -528,66 +598,47 @@ func (s *Session) writerLoop() {
 			return
 		}
 
-		var item *outboundFrame
-		switch {
-		case len(s.controlQueue) > 0:
-			item = s.controlQueue[0]
-			s.controlQueue[0] = nil
-			s.controlQueue = s.controlQueue[1:]
-		case len(s.appQueue) > 0:
-			item = s.appQueue[0]
-			s.appQueue[0] = nil
-			s.appQueue = s.appQueue[1:]
-		case len(s.barrierQueue) > 0:
-			// Unbind is a FIFO barrier: it cannot pass any previously admitted
-			// Application Stream frame, but it uses independent control reserve.
-			item = s.barrierQueue[0]
-			s.barrierQueue[0] = nil
-			s.barrierQueue = s.barrierQueue[1:]
-		}
-		s.activeWrite = item
-		writeStartedAt := time.Now()
-		if item.bindRequest {
-			s.bindRequestWriting = true
-		}
-		if item.bindResponse {
-			s.bindResponseWriting = true
-		}
-		if item.unbindRequest {
-			s.unbindRequestWriting = true
-		}
-		if item.controlSeq != 0 && item.controlSeq == s.enquireLinkSequence && s.enquireLinkQueued {
-			s.enquireLinkWriting = true
-		}
-		if item.requestSeq != 0 {
-			if pending := s.pending[item.requestSeq]; pending != nil {
-				pending.writerClaimed = true
+		batch = batch[:0]
+		buffers = buffers[:0]
+		batchBytes := 0
+		for len(batch) < maxWriteBatchFrames {
+			queue := s.nextOutboundLocked()
+			if queue == nil {
+				break
+			}
+			item := (*queue)[0]
+			if len(batch) > 0 && batchBytes+len(item.bytes) > maxWriteBatchBytes {
+				break
+			}
+			(*queue)[0] = nil
+			*queue = (*queue)[1:]
+			s.claimOutboundLocked(item)
+			batch = append(batch, item)
+			buffers = append(buffers, item.bytes)
+			batchBytes += len(item.bytes)
+			if item.endsWriteBatch() {
+				break
 			}
 		}
+		s.activeWrite = batch[len(batch)-1]
+		writeStartedAt := time.Now()
 		s.mu.Unlock()
 
-		err := writeFullFrameUntil(s.conn, item.bytes, writeStartedAt.Add(s.config.writeTimeout))
+		// WriteTo consumes its receiver; keep buffers for reuse.
+		*pending = buffers
+		err := writeBuffersUntil(s.conn, pending, writeStartedAt.Add(s.config.writeTimeout))
 
 		s.mu.Lock()
-		s.releaseFrameChargeLocked(item)
-		if s.activeWrite == item {
-			s.activeWrite = nil
+		for _, item := range batch {
+			s.releaseFrameChargeLocked(item)
 		}
+		s.activeWrite = nil
 		if err == nil && !s.isClosingLocked() {
 			// A successfully written frame resets inactivity just like an
 			// inbound frame. Cancel a probe that was queued behind this Write.
 			s.noteActivityLocked()
-			if item.bindRequest {
-				s.bindRequestWriting = false
-				s.bindRequestSent = true
-			}
-			if item.bindResponse {
-				s.bindResponseWriting = false
-				s.bindResponseSent = true
-			}
-			if item.unbindRequest {
-				s.unbindRequestWriting = false
-				s.unbindRequestSent = true
+			for _, item := range batch {
+				s.completeOutboundLocked(item)
 			}
 		}
 		s.mu.Unlock()
@@ -601,10 +652,33 @@ func (s *Session) writerLoop() {
 			}
 			return
 		}
-		if item.afterWrite != nil {
-			item.afterWrite()
+		for i, item := range batch {
+			if item.afterWrite != nil {
+				item.afterWrite()
+			}
+			batch[i] = nil
 		}
+		clear(buffers)
 	}
+}
+
+// writeBuffersUntil writes every buffer with a single deadline. On a TCP
+// connection net.Buffers uses one vectored write (writev) for the batch.
+func writeBuffersUntil(conn net.Conn, buffers *net.Buffers, deadline time.Time) error {
+	if !time.Now().Before(deadline) {
+		return ErrWriteTimeout
+	}
+	if err := conn.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	if _, err := buffers.WriteTo(conn); err != nil {
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return fmt.Errorf("%w: %v", ErrWriteTimeout, err)
+		}
+		return err
+	}
+	return nil
 }
 
 func writeFullFrame(conn net.Conn, frame []byte, timeout time.Duration) error {
