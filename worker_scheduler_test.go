@@ -2,6 +2,7 @@ package neta
 
 import (
 	"net"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -853,4 +854,69 @@ func TestBlockedOnCloseDoesNotBlockApplicationOrCompletion(t *testing.T) {
 	waitForWorkerSignal(t, onCloseReturned, "OnClose callback release")
 	other.Close()
 	waitDone(t, other)
+}
+
+// TestWorkerCompletionRoundRobinWithInlineClaim repeats the round-robin start
+// order check on the Completion pool, whose tasks are claimed inside the
+// pool critical section that also finishes the previous callback (REV-P10).
+func TestWorkerCompletionRoundRobinWithInlineClaim(t *testing.T) {
+	dispatcher := newOwnerCallbackDispatcher(workerTestOwnerConfig(1, 1, 1, 20*time.Millisecond))
+	first := newWorkerTestSession(dispatcher, 1, 2, nil, nil)
+	second := newWorkerTestSession(dispatcher, 1, 1, nil, nil)
+
+	starts := make(chan string, 4)
+	firstStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	enqueueWorkerTestTask(t, first, callbackCompletion, func() {
+		starts <- "first-1"
+		close(firstStarted)
+		<-releaseFirst
+	}, nil)
+	waitForWorkerSignal(t, firstStarted, "first Session's first Completion")
+
+	enqueueWorkerTestTask(t, first, callbackCompletion, func() { starts <- "first-2" }, nil)
+	enqueueWorkerTestTask(t, first, callbackCompletion, func() { starts <- "first-3" }, nil)
+	enqueueWorkerTestTask(t, second, callbackCompletion, func() { starts <- "second-1" }, nil)
+
+	close(releaseFirst)
+	got := make([]string, 0, 4)
+	for range 4 {
+		select {
+		case value := <-starts:
+			got = append(got, value)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out collecting Completion start order: %v", got)
+		}
+	}
+	want := []string{"first-1", "first-2", "second-1", "first-3"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("Completion round-robin start order = %v, want %v", got, want)
+		}
+	}
+	waitForWorkerPool(t, dispatcher.completion, func(s callbackWorkerPoolSnapshot) bool {
+		return s.ActiveCallbacks == 0 && s.QueuedCallbacks == 0
+	}, "Completion pool drained")
+	first.Close()
+	second.Close()
+	waitDone(t, first)
+	waitDone(t, second)
+}
+
+// TestWorkerGoexitInCompletionKeepsAccounting checks that a callback ending
+// its goroutine with runtime.Goexit releases its active slot and that queued
+// work still runs on a replacement worker.
+func TestWorkerGoexitInCompletionKeepsAccounting(t *testing.T) {
+	dispatcher := newOwnerCallbackDispatcher(workerTestOwnerConfig(1, 1, 1, 20*time.Millisecond))
+	session := newWorkerTestSession(dispatcher, 1, 1, nil, nil)
+
+	ran := make(chan struct{})
+	enqueueWorkerTestTask(t, session, callbackCompletion, func() { runtime.Goexit() }, nil)
+	enqueueWorkerTestTask(t, session, callbackCompletion, func() { close(ran) }, nil)
+	waitForWorkerSignal(t, ran, "Completion queued behind a Goexit callback")
+	waitForWorkerPool(t, dispatcher.completion, func(s callbackWorkerPoolSnapshot) bool {
+		return s.ActiveCallbacks == 0 && s.QueuedCallbacks == 0 && s.Workers <= 1
+	}, "Completion pool accounting after Goexit")
+	session.Close()
+	waitDone(t, session)
 }

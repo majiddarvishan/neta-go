@@ -143,6 +143,13 @@ type callbackWorker struct {
 	idlePrev *callbackWorker
 	idleNext *callbackWorker
 	retiring bool
+
+	// claimed is a task already started under the pool lock together with
+	// taking its lane from the ready list, so dispatchCandidate need not
+	// lock the pool again. Only classes without Forced Close cancellation
+	// (Completion, OnClose) claim this way (REV-P10).
+	claimed    callbackTask
+	hasClaimed bool
 }
 
 type callbackWorkerPoolSnapshot struct {
@@ -358,9 +365,7 @@ func (p *callbackWorkerPool) popIdleWorkerLocked() *callbackWorker {
 // window between checking readiness and waiting for new work.
 func (p *callbackWorkerPool) nextCandidate(worker *callbackWorker) *callbackSessionQueue {
 	p.mu.Lock()
-	queue := p.popReadyLocked()
-	if queue != nil {
-		queue.dispatching = true
+	if queue := p.takeReadyLocked(worker); queue != nil {
 		p.mu.Unlock()
 		return queue
 	}
@@ -369,6 +374,51 @@ func (p *callbackWorkerPool) nextCandidate(worker *callbackWorker) *callbackSess
 	}
 	p.mu.Unlock()
 	return nil
+}
+
+// takeReadyLocked removes the next ready lane for worker. An Application lane
+// is returned with dispatching set; dispatchCandidate claims its task under
+// dispatchMu. Any other lane gets its next task started here, in the same
+// pool critical section (REV-P10); a lane whose task cannot start is settled
+// (cleaned up or left for a later finish) and the next ready lane is tried.
+func (p *callbackWorkerPool) takeReadyLocked(worker *callbackWorker) *callbackSessionQueue {
+	for {
+		queue := p.popReadyLocked()
+		if queue == nil {
+			return nil
+		}
+		queue.dispatching = true
+		if p.class == callbackApplication {
+			return queue
+		}
+		if task, ok := p.startTaskLocked(queue); ok {
+			worker.claimed = task
+			worker.hasClaimed = true
+			return queue
+		}
+	}
+}
+
+// startTaskLocked claims the next task of a lane taken from the ready list:
+// it clears dispatching and either starts one task (active accounting) or
+// settles a lane that has nothing startable. It never runs user code.
+func (p *callbackWorkerPool) startTaskLocked(queue *callbackSessionQueue) (callbackTask, bool) {
+	queue.dispatching = false
+	if queue.queued() == 0 {
+		p.cleanupSessionQueueLocked(queue)
+		return callbackTask{}, false
+	}
+	if queue.active >= p.sessionConcurrency(queue.session) {
+		p.makeReadyLocked(queue)
+		p.wakeOrGrowLocked()
+		return callbackTask{}, false
+	}
+	task := queue.pop()
+	queue.active++
+	p.activeCallbacks++
+	p.makeReadyLocked(queue)
+	p.wakeOrGrowLocked()
+	return task, true
 }
 
 // dispatchCandidate acquires Session.dispatchMu before the pool lock for an
@@ -381,6 +431,12 @@ func (p *callbackWorkerPool) nextCandidate(worker *callbackWorker) *callbackSess
 // (REV-P05). A nil result means the worker should call nextCandidate.
 func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue, worker *callbackWorker) *callbackSessionQueue {
 	session := queue.session
+	if worker.hasClaimed {
+		task := worker.claimed
+		worker.claimed = callbackTask{}
+		worker.hasClaimed = false
+		return p.runClaimed(queue, worker, session, task)
+	}
 	// Only an Application start claim needs dispatchMu: Forced Close cancels
 	// unstarted Application callbacks only (Completion and OnClose are never
 	// cancelled), and pop/drain of a lane are already linearized by p.mu.
@@ -438,7 +494,12 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue, work
 	if linearize {
 		session.dispatchMu.Unlock()
 	}
+	return p.runClaimed(queue, worker, session, task)
+}
 
+// runClaimed runs one started task outside every lock, then finishes it and
+// takes the worker's next lane under a single pool lock acquisition.
+func (p *callbackWorkerPool) runClaimed(queue *callbackSessionQueue, worker *callbackWorker, session *Session, task callbackTask) *callbackSessionQueue {
 	// The deferred finish only covers runtime.Goexit from user code; panics
 	// are recovered by invokeUserTask and take the normal path below.
 	finished := false
@@ -489,10 +550,7 @@ func (p *callbackWorkerPool) finishCallbackAndNext(queue *callbackSessionQueue, 
 	p.activeCallbacks--
 	p.makeReadyLocked(queue)
 	p.cleanupSessionQueueLocked(queue)
-	next := p.popReadyLocked()
-	if next != nil {
-		next.dispatching = true
-	}
+	next := p.takeReadyLocked(worker)
 	// Remaining ready lanes may need idle workers; this worker keeps next.
 	p.wakeOrGrowLocked()
 	if next == nil && !worker.idle {

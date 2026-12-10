@@ -1822,3 +1822,13 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Related fix (REV-U07 logger, unreleased):** `Server.sessionDone` logged "session closed" after removing the Session from the registry, so `Server.Stop` could return before that log (observed: fluxlog `io: read/write on closed pipe` after the user closed the logger). The log is now emitted while the Session is still registered.
 
 **Example:** `examples/custom-logger` is a separate Go module (fluxlog → zerolog, lumberjack); the root module stays dependency-free. Wire format, defaults and other public API unchanged; no tag.
+
+## 89. REV-P10 worker-pool lock work authorized; REV-P15 added (2026-12-11)
+
+**Owner instruction (2026-12-11):** after the REV-P09 server results, "do 2 and 3": (2) reduce `Session.mu` contention in `sendRequest`, (3) REV-P10 worker-pool lock sharding ([OD WORKER-002/006 fairness]).
+
+**Decision / scope taken:** (2) is recorded as **REV-P15** (wake the Writer outside `mu`, narrow `finishAdmissionLocked` broadcast) — no contract change. (3) is implemented as **step 1**: start Completion/OnClose tasks in the same pool critical section that takes the lane from the ready list (one pool-lock acquisition per callback instead of two). This keeps WORKER-002/006 semantics: global per-class round-robin over ready Sessions, per-Session FIFO and concurrency, owner/class worker ceiling, lazy workers and idle retirement are unchanged.
+
+**Deferred (needs a follow-up owner decision after server evidence):** full sharding changes the fairness model to per-shard round-robin with work stealing, needs a cross-shard lost-wakeup protocol, and breaks the Phase Q V20 overlay M1 observer, which reads the pool lock/map/worker count directly (V21 port required). The measured ceiling is the pool lock share of mutex delay (≈17% at cpu 8 on the owner server).
+
+**Boundaries:** no public API, wire, default or tag change; benchmarks advisory only.
