@@ -139,13 +139,15 @@ def patch_internal(content):
         "\titem.qa005Enqueued = true\n\tif item.barrier {",
         "control admission")
     content = replace_once(
-        content, "\ts.appQueue = append(s.appQueue, item)\n\ts.cond.Signal()",
+        # REV-P15: the Writer wake moved out of enqueueApplicationLocked
+        # (callers signal after releasing mu), so anchor on the append only.
+        content, "\ts.appQueue = append(s.appQueue, item)\n",
         "\ts.appQueue = append(s.appQueue, item)\n"
         "\tif item.qa005Enqueued { s.qa005OwnedFault = true } else if !item.qa005Observed {\n"
         "\t\tqa005AddOwnedLocked(s, &s.qa005OwnedOutgoingApp, qa005FrameBytes(item))\n"
         "\t\titem.qa005Observed = true\n"
         "\t}\n"
-        "\titem.qa005Enqueued = true\n\ts.cond.Signal()",
+        "\titem.qa005Enqueued = true\n",
         "application queue")
     content = replace_once(
         content,
