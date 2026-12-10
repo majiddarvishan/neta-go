@@ -6,7 +6,7 @@ _Last updated: 2026-12-10. This is the single short status page; details live in
 |---|---|
 | Release | `v1.0.0` (official, immutable tag). Next minor release not yet authorized. |
 | Qualification (Phase Q) | In progress. Performance Gate DISABLED; no numeric SLA or baseline approved. |
-| Unreleased work | REV improvement backlog (performance, usability, security, quality) on branch `feature/rev-improvements-2026-12-10`, pending PR review. Phase Q memory overlay tooling must be ported first (REV-Q05). |
+| Unreleased work | REV improvement backlog (performance, usability, security, quality) on branch `feature/rev-improvements-2026-12-10`, pending PR review. Phase Q owned-buffer overlay ported to this runtime (V20, REV-Q05; diagnostic only). |
 | Wire format | Unchanged; compatible with Pinex / neta-cpp 1.5.0 (V1 and V2, V2 default). |
 | Required CI | `Go`, `Verify Go wire codec against pinned Pinex C++ 1.5.0`. Advisory: `Static analysis`. |
 
