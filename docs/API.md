@@ -17,7 +17,7 @@ func NewServer(options ...ServerOption) (*Server, error)
 
 Constructors apply all supplied Functional Options, validate the effective configuration and retain an immutable snapshot. They do not dial, listen, open sockets or start goroutines.
 
-A Client requires both `WithClientAddress` and `WithClientSystemID`. A Server requires `WithServerListenAddress`.
+A Client requires both `WithClientAddress` and `WithClientSystemID`. A Server requires `WithServerListenAddress` or `WithServerListener` (not both). `WithClientDialer` and `WithServerListener` plug in TLS or other transports; see [CONFIGURATION.md](CONFIGURATION.md#tls-and-custom-transports).
 
 ## Client
 

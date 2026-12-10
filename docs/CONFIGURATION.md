@@ -12,7 +12,8 @@ Options are applied before final validation. The resulting configuration is immu
 
 | Option | Default | Validation / behavior |
 |---|---:|---|
-| `WithClientAddress` | Required | Valid TCP host:port with a non-empty remote host |
+| `WithClientAddress` | Required | Valid TCP host:port with a non-empty remote host. With `WithClientDialer`, any non-empty address the dialer understands |
+| `WithClientDialer` | nil (`net.Dialer`) | Optional `DialFunc` used for every connect attempt (TLS, Unix sockets, proxies); `WithConnectTimeout` still bounds each attempt through the context |
 | `WithClientSystemID` | Required | Non-empty, no embedded NUL. **V1: 19 bytes maximum** (plus a required terminator); **V2: 20 bytes maximum** (no terminator). Measured in bytes, not Unicode characters. |
 | `WithClientBindType` | `BindTypeBiDirectional` | `BindTypeUniDirectional` or `BindTypeBiDirectional` |
 | `WithConnectTimeout` | 30s | Positive duration; absolute per-Dial-attempt deadline |
@@ -37,7 +38,8 @@ Options are applied before final validation. The resulting configuration is immu
 
 | Option | Default | Validation / behavior |
 |---|---:|---|
-| `WithServerListenAddress` | Required | Valid TCP host:port; an empty host is permitted for wildcard listening |
+| `WithServerListenAddress` | Required unless a listener is set | Valid TCP host:port; an empty host is permitted for wildcard listening |
+| `WithServerListener` | nil | Optional pre-built `net.Listener` (for example `tls.NewListener`); mutually exclusive with `WithServerListenAddress`. The Server takes ownership and closes it on Stop |
 | `WithBindValidator` | nil | Optional Bind admission callback; nil accepts otherwise valid unique System IDs |
 | `WithServerOnBoundHandler` | nil | Optional Bound callback |
 | `WithServerOnRequestHandler` | nil | Optional inbound Application Request callback |
@@ -58,6 +60,31 @@ Options are applied before final validation. The resulting configuration is immu
 | `WithServerMaxOutstandingRequests` | 32768 | 1..131072 owner-wide Request credits |
 | `WithServerMaxRetainedApplicationBytes` | 512 MiB | 10 bytes..2 GiB |
 | `WithServerMaxRetainedCompletionBytes` | 256 MiB | 10 bytes..1 GiB |
+
+## TLS and custom transports
+
+neta-go does not implement TLS itself; it accepts any `net.Conn`. The wire format inside the
+connection is unchanged, so a TLS Client talks to a TLS Server exactly as plain TCP peers do.
+
+```go
+tcp, _ := net.Listen("tcp", ":7000")
+server, _ := neta.NewServer(
+	neta.WithServerListener(tls.NewListener(tcp, serverTLSConfig)),
+	neta.WithServerOnRequestHandler(handle),
+)
+
+dialer := &tls.Dialer{Config: clientTLSConfig}
+client, _ := neta.NewClient(
+	neta.WithClientAddress("server.example:7000"),
+	neta.WithClientSystemID("client-1"),
+	neta.WithClientDialer(dialer.DialContext),
+)
+```
+
+The TLS handshake runs inside the connect attempt (Client) and on the first read (Server), so it
+is bounded by `WithConnectTimeout` and `WithServerPreBindHandshakeTimeout` respectively.
+Interoperability with the C++ Pinex peer requires that peer to terminate TLS too (for example
+through a TLS proxy); plain TCP remains the default.
 
 ## Session options
 

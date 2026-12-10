@@ -11,8 +11,11 @@ import (
 // StatusOK, except payload "fail" which is answered with StatusFailed.
 func startEchoServer(t *testing.T, options ...ServerOption) *Server {
 	t.Helper()
-	base := []ServerOption{
-		WithServerListenAddress("127.0.0.1:0"),
+	var base []ServerOption
+	if !hasServerListener(options) {
+		base = append(base, WithServerListenAddress("127.0.0.1:0"))
+	}
+	base = append(base,
 		WithServerOnRequestHandler(func(session *Session, request Request) {
 			status := StatusOK
 			if string(request.Payload) == "fail" {
@@ -20,7 +23,7 @@ func startEchoServer(t *testing.T, options ...ServerOption) *Server {
 			}
 			_ = session.SendResponse(request.Sequence, request.Payload, status)
 		}),
-	}
+	)
 	server, err := NewServer(append(base, options...)...)
 	if err != nil {
 		t.Fatalf("NewServer: %v", err)
@@ -162,4 +165,14 @@ func TestServerSessionLookup(t *testing.T) {
 	if got := <-answered; got != "east:ping" {
 		t.Fatalf("routed to %q", got)
 	}
+}
+
+func hasServerListener(options []ServerOption) bool {
+	var probe serverConfig
+	for _, option := range options {
+		if option.apply != nil {
+			option.apply(&probe)
+		}
+	}
+	return probe.listener != nil
 }

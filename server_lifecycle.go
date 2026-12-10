@@ -33,9 +33,13 @@ func (s *Server) Start() error {
 	}
 	s.mu.Unlock()
 
-	listener, err := net.Listen("tcp", s.config.listenAddress)
-	if err != nil {
-		return fmt.Errorf("neta: listen: %w", err)
+	listener := s.config.listener
+	if listener == nil {
+		var err error
+		listener, err = net.Listen("tcp", s.config.listenAddress)
+		if err != nil {
+			return fmt.Errorf("neta: listen: %w", err)
+		}
 	}
 
 	ready := make(chan struct{})

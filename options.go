@@ -1,6 +1,9 @@
 package neta
 
-import "time"
+import (
+	"net"
+	"time"
+)
 
 // ClientOption configures one Client at construction time.
 type ClientOption struct{ apply func(*clientConfig) }
@@ -48,6 +51,13 @@ func WithClientSystemID(systemID string) ClientOption {
 
 // WithClientBindType selects the Client's Bind direction. The default is
 // BindTypeBiDirectional.
+// WithClientDialer replaces the default TCP dialer, for example to use TLS
+// (tls.Dialer.DialContext) or a Unix socket. The Client still applies
+// ConnectTimeout through the ctx passed to dial; network is "tcp".
+func WithClientDialer(dial DialFunc) ClientOption {
+	return ClientOption{apply: func(c *clientConfig) { c.dialer = dial }}
+}
+
 func WithClientBindType(bindType BindType) ClientOption {
 	return ClientOption{apply: func(c *clientConfig) { c.bindType = bindType }}
 }
@@ -162,6 +172,14 @@ func WithServerListenAddress(address string) ServerOption {
 }
 
 // WithBindValidator sets the optional Server Bind admission callback. A nil validator accepts otherwise valid Binds with unique System IDs.
+// WithServerListener makes the Server accept from listener instead of
+// opening its own TCP listener, for example tls.NewListener or a Unix socket
+// listener. The Server takes ownership and closes it on Stop. It cannot be
+// combined with WithServerListenAddress.
+func WithServerListener(listener net.Listener) ServerOption {
+	return ServerOption{apply: func(c *serverConfig) { c.listener = listener }}
+}
+
 func WithBindValidator(validator BindValidator) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.bindValidator = validator }}
 }

@@ -86,6 +86,12 @@ type OnRequestHandler func(*Session, Request)
 // A blocked OnClose can hold this owner credit indefinitely.
 type OnCloseHandler func(*Session, error)
 
+// DialFunc opens the Client's connection, for example with crypto/tls or a
+// Unix socket. It must honor ctx, which carries the ConnectTimeout. The
+// returned connection must be ready for neta framing (a TLS handshake, if any,
+// should complete within DialFunc).
+type DialFunc func(ctx context.Context, network, address string) (net.Conn, error)
+
 // BindValidator validates the peer identity and transport details before the
 // Server accepts a Bind. A nil validator accepts otherwise valid unique identities.
 // It runs on a bounded handshake goroutine. A blocked user validator cannot

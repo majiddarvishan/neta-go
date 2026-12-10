@@ -122,7 +122,11 @@ func (c *Client) connectAttempt(ctx context.Context) (retryable bool, err error)
 	}()
 
 	dialCtx, dialCancel := context.WithTimeout(attemptCtx, c.config.connectTimeout)
-	conn, dialErr := (&net.Dialer{}).DialContext(dialCtx, "tcp", c.config.address)
+	dial := c.config.dialer
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	conn, dialErr := dial(dialCtx, "tcp", c.config.address)
 	dialContextErr := dialCtx.Err()
 	dialCancel()
 
