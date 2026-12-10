@@ -136,7 +136,11 @@ type sessionIdentity struct {
 }
 
 type outboundFrame struct {
+	// bytes is the encoded frame, or only its Header when payload is set by
+	// an ownership-transfer send (REV-P07); the Writer sends both with writev.
 	bytes              []byte
+	payload            []byte
+	header             [wire.HeaderSize]byte
 	applicationCharged bool
 	control            bool
 	barrier            bool
@@ -150,6 +154,11 @@ type outboundFrame struct {
 
 // requestRecord co-allocates a Request's pending state and its outbound
 // frame descriptor (REV-P04).
+// size is the total wire size of the frame (Header plus Body).
+func (item *outboundFrame) size() int {
+	return len(item.bytes) + len(item.payload)
+}
+
 type requestRecord struct {
 	pending pendingRequest
 	frame   outboundFrame
@@ -876,8 +885,12 @@ func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
 	if !item.applicationCharged {
 		return
 	}
-	s.releaseOutgoingApplicationReservationLocked(uint64(len(item.bytes)))
+	s.releaseOutgoingApplicationReservationLocked(uint64(item.size()))
 	item.applicationCharged = false
+	// Drop the frame bytes once uncharged: a Request's descriptor lives as
+	// long as its pending record, and retained bytes must not outlive their
+	// accounting (or keep an owned payload alive).
+	item.bytes, item.payload = nil, nil
 }
 
 func (s *Session) releaseRequestAdmissionLocked() {

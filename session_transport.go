@@ -525,7 +525,7 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 // nor maxWriteBatchBytes unless its first frame alone is larger, so the
 // WriteTimeout applies to at most max(one Frame, 64 KiB) of data.
 const (
-	maxWriteBatchFrames = 64
+	maxWriteBatchFrames = 64 // each frame uses at most two iovecs
 	maxWriteBatchBytes  = 64 << 10
 )
 
@@ -620,14 +620,17 @@ func (s *Session) writerLoop() {
 			if item == nil {
 				break
 			}
-			if len(batch) > 0 && batchBytes+len(item.bytes) > maxWriteBatchBytes {
+			if len(batch) > 0 && batchBytes+item.size() > maxWriteBatchBytes {
 				break
 			}
 			*taken++
 			s.claimOutboundLocked(item)
 			batch = append(batch, item)
 			buffers = append(buffers, item.bytes)
-			batchBytes += len(item.bytes)
+			if len(item.payload) > 0 {
+				buffers = append(buffers, item.payload)
+			}
+			batchBytes += item.size()
 			if item.control {
 				wakeControl = true
 			}

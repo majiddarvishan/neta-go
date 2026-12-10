@@ -23,6 +23,55 @@ func (s *Session) ProtocolVersion() ProtocolVersion {
 // SendRequest snapshots payload, admits one Stream Request without waiting for
 // network I/O, and reports its terminal result through completion.
 func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uint32, error) {
+	return s.sendRequest(payload, completion, false)
+}
+
+// SendRequestOwned is SendRequest without the payload snapshot: on success
+// the Session takes ownership of payload and writes it directly to the
+// connection, avoiding one full copy for large payloads. The caller must not
+// modify or reuse payload after a successful return; the Session releases it
+// after the frame is written or discarded. On error the caller keeps
+// ownership. Use SendRequest when the buffer will be reused.
+func (s *Session) SendRequestOwned(payload []byte, completion CompletionHandler) (uint32, error) {
+	return s.sendRequest(payload, completion, true)
+}
+
+// SendNoWait admits a one-way Stream Request without creating pending response
+// state or a Completion callback.
+func (s *Session) SendNoWait(payload []byte) (uint32, error) {
+	return s.sendNoWait(payload, false)
+}
+
+// SendNoWaitOwned is SendNoWait with the ownership-transfer contract of
+// SendRequestOwned: the caller must not modify or reuse payload after a
+// successful return.
+func (s *Session) SendNoWaitOwned(payload []byte) (uint32, error) {
+	return s.sendNoWait(payload, true)
+}
+
+// newOutboundStream prepares a Stream frame descriptor in item. Snapshot
+// sends copy payload into one contiguous frame; owned sends keep payload by
+// reference and encode only the Header.
+func newOutboundStream(item *outboundFrame, command wire.CommandID, status wire.CommandStatus, sequence uint32, payload []byte, owned bool) error {
+	if !owned {
+		frame, err := buildStreamFrame(command, status, sequence, payload)
+		if err != nil {
+			return err
+		}
+		item.bytes = frame
+		return nil
+	}
+	header, err := marshalStreamHeader(command, status, sequence, len(payload))
+	if err != nil {
+		return err
+	}
+	item.header = header
+	item.bytes = item.header[:]
+	item.payload = payload
+	return nil
+}
+
+func (s *Session) sendRequest(payload []byte, completion CompletionHandler, owned bool) (uint32, error) {
 	if completion == nil {
 		return 0, fmt.Errorf("%w: SendRequest requires a CompletionHandler", ErrNilHandler)
 	}
@@ -49,39 +98,30 @@ func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uin
 
 	// Resource reservations precede allocation/copy. The in-flight admission
 	// count keeps Done behind this operation if Close races the snapshot.
-	frame, err := buildStreamFrame(wire.CommandStreamRequest, wire.StatusOK, 0, payload)
-
-	s.mu.Lock()
-	if err != nil {
-		s.releaseOutgoingApplicationReservationLocked(frameBytes)
-		s.releaseRequestAdmissionLocked()
-		s.finishAdmissionLocked()
-		s.mu.Unlock()
-		return 0, err
-	}
-	if err := s.applicationSendErrorLocked(); err != nil {
-		s.releaseOutgoingApplicationReservationLocked(frameBytes)
-		s.releaseRequestAdmissionLocked()
-		s.finishAdmissionLocked()
-		s.mu.Unlock()
-		return 0, err
-	}
-	sequence := s.nextSequenceLocked()
-	if sequence == 0 {
-		s.releaseOutgoingApplicationReservationLocked(frameBytes)
-		s.releaseRequestAdmissionLocked()
-		s.finishAdmissionLocked()
-		s.mu.Unlock()
-		return 0, ErrCapacity
-	}
-	binary.BigEndian.PutUint32(frame[6:10], sequence)
 	record := &requestRecord{
 		pending: pendingRequest{completion: completion, requestCredit: true},
-		frame:   outboundFrame{bytes: frame, requestSeq: sequence, applicationCharged: true},
+		frame:   outboundFrame{applicationCharged: true},
 	}
 	pending := &record.pending
 	item := &record.frame
-	if err := s.enqueueApplicationLocked(item); err != nil {
+	err = newOutboundStream(item, wire.CommandStreamRequest, wire.StatusOK, 0, payload, owned)
+
+	s.mu.Lock()
+	if err == nil {
+		err = s.applicationSendErrorLocked()
+	}
+	var sequence uint32
+	if err == nil {
+		if sequence = s.nextSequenceLocked(); sequence == 0 {
+			err = ErrCapacity
+		}
+	}
+	if err == nil {
+		binary.BigEndian.PutUint32(item.bytes[6:10], sequence)
+		item.requestSeq = sequence
+		err = s.enqueueApplicationLocked(item)
+	}
+	if err != nil {
 		s.releaseOutgoingApplicationReservationLocked(frameBytes)
 		s.releaseRequestAdmissionLocked()
 		s.finishAdmissionLocked()
@@ -103,9 +143,7 @@ func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uin
 	return sequence, nil
 }
 
-// SendNoWait admits a one-way Stream Request without creating pending response
-// state or a Completion callback.
-func (s *Session) SendNoWait(payload []byte) (uint32, error) {
+func (s *Session) sendNoWait(payload []byte, owned bool) (uint32, error) {
 	frameBytes, err := streamFrameSize(payload)
 	if err != nil {
 		return 0, err
@@ -126,31 +164,24 @@ func (s *Session) SendNoWait(payload []byte) (uint32, error) {
 	s.admissionCount++
 	s.mu.Unlock()
 
-	frame, err := buildStreamFrame(wire.CommandStreamRequest, wire.StatusOK, 0, payload)
+	item := &outboundFrame{applicationCharged: true}
+	err = newOutboundStream(item, wire.CommandStreamRequest, wire.StatusOK, 0, payload, owned)
 
 	s.mu.Lock()
+	if err == nil {
+		err = s.applicationSendErrorLocked()
+	}
+	var sequence uint32
+	if err == nil {
+		if sequence = s.nextSequenceLocked(); sequence == 0 {
+			err = ErrCapacity
+		}
+	}
+	if err == nil {
+		binary.BigEndian.PutUint32(item.bytes[6:10], sequence)
+		err = s.enqueueApplicationLocked(item)
+	}
 	if err != nil {
-		s.releaseOutgoingApplicationReservationLocked(frameBytes)
-		s.finishAdmissionLocked()
-		s.mu.Unlock()
-		return 0, err
-	}
-	if err := s.applicationSendErrorLocked(); err != nil {
-		s.releaseOutgoingApplicationReservationLocked(frameBytes)
-		s.finishAdmissionLocked()
-		s.mu.Unlock()
-		return 0, err
-	}
-	sequence := s.nextSequenceLocked()
-	if sequence == 0 {
-		s.releaseOutgoingApplicationReservationLocked(frameBytes)
-		s.finishAdmissionLocked()
-		s.mu.Unlock()
-		return 0, ErrCapacity
-	}
-	binary.BigEndian.PutUint32(frame[6:10], sequence)
-	item := &outboundFrame{bytes: frame, applicationCharged: true}
-	if err := s.enqueueApplicationLocked(item); err != nil {
 		s.releaseOutgoingApplicationReservationLocked(frameBytes)
 		s.finishAdmissionLocked()
 		s.mu.Unlock()
@@ -383,6 +414,22 @@ func streamFrameSize(payload []byte) (uint64, error) {
 		return 0, ErrFrameTooLarge
 	}
 	return uint64(wire.HeaderSize) + uint64(len(payload)), nil
+}
+
+func marshalStreamHeader(command wire.CommandID, status wire.CommandStatus, sequence uint32, payloadLen int) ([wire.HeaderSize]byte, error) {
+	if payloadLen > wire.MaxBodySize {
+		return [wire.HeaderSize]byte{}, ErrFrameTooLarge
+	}
+	header, err := (wire.Header{
+		Length: uint32(wire.HeaderSize + payloadLen), Command: command, Status: status, Sequence: sequence,
+	}).MarshalBinary()
+	if err != nil {
+		if errors.Is(err, wire.ErrFrameTooLarge) {
+			return header, ErrFrameTooLarge
+		}
+		return header, fmt.Errorf("%w: %v", ErrProtocol, err)
+	}
+	return header, nil
 }
 
 func buildStreamFrame(command wire.CommandID, status wire.CommandStatus, sequence uint32, payload []byte) ([]byte, error) {
