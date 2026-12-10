@@ -1,6 +1,7 @@
 package neta
 
 import (
+	"errors"
 	"sync"
 	"testing"
 )
@@ -191,5 +192,51 @@ func TestConstructorsCreateIndependentOwnerResourceLedgers(t *testing.T) {
 	}
 	if firstClient.resources.limits.hasAggregateApplicationQueue {
 		t.Fatal("Client ledger must not acquire a Server-only aggregate queue limit")
+	}
+}
+
+func TestCombinedApplicationRequestTransaction(t *testing.T) {
+	owner := defaultOwnerConfig()
+	owner.maxOutstandingRequests = 1
+	server := defaultServerConfig()
+	server.maxAggregateQueuedApplicationFrames = 2
+	ledger := newServerResourceLedger(owner, server)
+
+	if err := ledger.reserveApplicationFrameWithRequest(100, true); err != nil {
+		t.Fatalf("first combined reservation: %v", err)
+	}
+	if got := ledger.snapshot(); got.outstandingRequests != 1 || got.queuedApplicationFrames != 1 || got.retainedApplicationBytes != 100 {
+		t.Fatalf("usage after reserve = %+v", got)
+	}
+	// Owner Request credits exhausted: nothing else may be charged.
+	if err := ledger.reserveApplicationFrameWithRequest(10, true); !errors.Is(err, ErrCapacity) {
+		t.Fatalf("credit exhaustion = %v; want ErrCapacity", err)
+	}
+	// A Session-level credit refusal is reported after the owner app budget.
+	if err := ledger.reserveApplicationFrameWithRequest(10, false); !errors.Is(err, ErrCapacity) {
+		t.Fatalf("session credit refusal = %v; want ErrCapacity", err)
+	}
+	if got := ledger.snapshot(); got.queuedApplicationFrames != 1 || got.retainedApplicationBytes != 100 {
+		t.Fatalf("failed reservations leaked usage: %+v", got)
+	}
+	// Queue exhaustion keeps priority over credit exhaustion.
+	if err := ledger.reserveApplicationFrame(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := ledger.reserveApplicationFrameWithRequest(1, false); !errors.Is(err, ErrQueueFull) {
+		t.Fatalf("queue exhaustion = %v; want ErrQueueFull", err)
+	}
+
+	if !ledger.releaseApplicationFrame(100) || !ledger.releaseApplicationFrame(1) {
+		t.Fatal("combined release failed")
+	}
+	if ledger.releaseApplicationFrame(1) {
+		t.Fatal("over-release must report failure")
+	}
+	if !ledger.releaseRequest() {
+		t.Fatal("request release failed")
+	}
+	if got := ledger.snapshot(); got != (ownerResourceUsage{}) {
+		t.Fatalf("usage after release = %+v", got)
 	}
 }

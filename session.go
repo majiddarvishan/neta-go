@@ -40,12 +40,7 @@ func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uin
 		s.mu.Unlock()
 		return 0, ErrProtocol
 	}
-	if err := s.reserveOutgoingApplicationLocked(frameBytes); err != nil {
-		s.mu.Unlock()
-		return 0, err
-	}
-	if err := s.reserveRequestCreditLocked(); err != nil {
-		s.releaseOutgoingApplicationReservationLocked(frameBytes)
+	if err := s.reserveOutgoingRequestLocked(frameBytes); err != nil {
 		s.mu.Unlock()
 		return 0, err
 	}
@@ -254,7 +249,7 @@ func (s *Session) Unbind(ctx context.Context) error {
 			admissionErr = err
 			break
 		}
-		s.state = SessionStateUnbinding
+		s.setStateLocked(SessionStateUnbinding)
 		if s.enquireLinkQueued && !s.enquireLinkWriting {
 			s.removeQueuedControlSequenceLocked(s.enquireLinkSequence)
 		}
@@ -317,9 +312,7 @@ func (s *Session) Err() error {
 
 // State returns the Session's current lifecycle state.
 func (s *Session) State() SessionState {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.state
+	return SessionState(s.stateSnapshot.Load())
 }
 
 // SystemID returns the peer identity accepted during Bind, or an empty string

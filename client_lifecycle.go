@@ -8,20 +8,11 @@ func (c *Client) CurrentSession() (*Session, bool) {
 	if c == nil {
 		return nil, false
 	}
+	// State is lock-free, so one Client lock acquisition gives a consistent
+	// "current and Bound" answer (REV-P05).
 	c.mu.Lock()
-	if c.stopped {
-		c.mu.Unlock()
-		return nil, false
-	}
 	session := c.current
-	c.mu.Unlock()
-
-	if session == nil || session.State() != SessionStateBound {
-		return nil, false
-	}
-
-	c.mu.Lock()
-	current := !c.stopped && c.current == session
+	current := !c.stopped && session != nil && session.State() == SessionStateBound
 	c.mu.Unlock()
 	if !current {
 		return nil, false

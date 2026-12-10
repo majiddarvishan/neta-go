@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/majiddarvishan/neta-go/internal/wire"
@@ -216,6 +217,7 @@ type Session struct {
 	panicLog                  callbackPanicStore
 	cond                      *sync.Cond
 	state                     SessionState
+	stateSnapshot             atomic.Uint32 // mirrors state for lock-free State()
 	systemID                  string
 	bindType                  wire.BindType
 	protocolVersion           ProtocolVersion
@@ -333,7 +335,7 @@ func newBoundSessionWithResources(conn net.Conn, config sessionConfig, identity 
 		return nil
 	}
 	s.mu.Lock()
-	s.state = SessionStateBound
+	s.setStateLocked(SessionStateBound)
 	s.lastActivity = time.Now()
 	s.mu.Unlock()
 	s.boundOnce.Do(func() { close(s.bound) })
@@ -394,7 +396,7 @@ func newClientBindingSessionWithResources(
 	// This also remains correct if the Session's initial sequence policy
 	// changes later, without allocating a second Bind Body or Frame.
 	binary.BigEndian.PutUint32(frame[6:10], sequence)
-	s.state = SessionStateBinding
+	s.setStateLocked(SessionStateBinding)
 	s.bindSequence = sequence
 	s.bindDeadline = time.Now().Add(bindTimeout)
 	err = s.enqueueControlLocked(&outboundFrame{bytes: frame, control: true, bindRequest: true})
@@ -547,7 +549,7 @@ func (s *Session) markBound(systemID string, bindType wire.BindType) {
 		s.dispatchMu.Unlock()
 		return
 	}
-	s.state = SessionStateBound
+	s.setStateLocked(SessionStateBound)
 	s.systemID = systemID
 	s.bindType = bindType
 	s.lastActivity = time.Now()
@@ -693,6 +695,12 @@ func (s *Session) resetPendingLocked() {
 	s.pending = make(map[uint32]*pendingRequest)
 }
 
+// setStateLocked updates state and its lock-free mirror; requires mu.
+func (s *Session) setStateLocked(state SessionState) {
+	s.state = state
+	s.stateSnapshot.Store(uint32(state))
+}
+
 func (s *Session) signalControl() {
 	select {
 	case s.wake <- struct{}{}:
@@ -776,6 +784,16 @@ func (s *Session) reserveCompletionLocked(pending *pendingRequest, frameBytes ui
 }
 
 func (s *Session) reserveOutgoingApplicationLocked(frameBytes uint64) error {
+	return s.reserveOutgoingLocked(frameBytes, false)
+}
+
+// reserveOutgoingRequestLocked reserves an outgoing Request frame and its
+// Request credit (Session and owner) with one owner-ledger transaction.
+func (s *Session) reserveOutgoingRequestLocked(frameBytes uint64) error {
+	return s.reserveOutgoingLocked(frameBytes, true)
+}
+
+func (s *Session) reserveOutgoingLocked(frameBytes uint64, withRequest bool) error {
 	if frameBytes == 0 {
 		return ErrProtocol
 	}
@@ -793,7 +811,13 @@ func (s *Session) reserveOutgoingApplicationLocked(frameBytes uint64) error {
 	if s.resources == nil {
 		return ErrCapacity
 	}
-	if err := s.resources.reserveApplicationFrame(frameBytes); err != nil {
+	if withRequest {
+		sessionRequestAvailable := s.outstandingRequestCredits < s.config.maxOutstandingRequests
+		if err := s.resources.reserveApplicationFrameWithRequest(frameBytes, sessionRequestAvailable); err != nil {
+			return err
+		}
+		s.outstandingRequestCredits++
+	} else if err := s.resources.reserveApplicationFrame(frameBytes); err != nil {
 		return err
 	}
 	s.queuedAppBytes = nextQueueBytes
@@ -823,9 +847,7 @@ func (s *Session) releaseOutgoingApplicationReservationLocked(frameBytes uint64)
 	} else {
 		s.resourceAccountingFailed = true
 	}
-	queueReleased := s.resources != nil && s.resources.releaseQueuedApplication(frameBytes, 1)
-	retainedReleased := s.resources != nil && s.resources.releaseRetainedApplication(frameBytes)
-	if !queueReleased || !retainedReleased {
+	if s.resources == nil || !s.resources.releaseApplicationFrame(frameBytes) {
 		s.resourceAccountingFailed = true
 	}
 }
@@ -856,17 +878,6 @@ func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
 	}
 	s.releaseOutgoingApplicationReservationLocked(uint64(len(item.bytes)))
 	item.applicationCharged = false
-}
-
-func (s *Session) reserveRequestCreditLocked() error {
-	if s.outstandingRequestCredits >= s.config.maxOutstandingRequests {
-		return ErrCapacity
-	}
-	if s.resources == nil || !s.resources.reserveRequest() {
-		return ErrCapacity
-	}
-	s.outstandingRequestCredits++
-	return nil
 }
 
 func (s *Session) releaseRequestAdmissionLocked() {
@@ -938,7 +949,7 @@ func (s *Session) beginClose(cause error, forced bool) {
 	s.closeOnce.Do(func() {
 		s.dispatchMu.Lock()
 		s.mu.Lock()
-		s.state = SessionStateClosing
+		s.setStateLocked(SessionStateClosing)
 		s.closeCause = cause
 		s.closeForced = forced
 		close(s.closing)
@@ -1010,7 +1021,7 @@ func (s *Session) finishClose() {
 	for s.admissionCount != 0 {
 		s.cond.Wait()
 	}
-	s.state = SessionStateClosed
+	s.setStateLocked(SessionStateClosed)
 	cause := s.closeCause
 	s.resetPendingLocked()
 	s.appQueue = nil

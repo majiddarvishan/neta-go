@@ -374,7 +374,11 @@ func (p *callbackWorkerPool) nextCandidate(worker *callbackWorker) *callbackSess
 // dispatchCandidate acquires Session.dispatchMu before the pool lock. A
 // Forced Close that acquires dispatchMu first drains the queued task and wins;
 // otherwise this function marks the task active before releasing dispatchMu.
-func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue) {
+//
+// It returns the worker's next candidate when the callback ran: finishing the
+// callback and claiming the next ready lane share one pool lock acquisition
+// (REV-P05). A nil result means the worker should call nextCandidate.
+func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue, worker *callbackWorker) *callbackSessionQueue {
 	session := queue.session
 	session.dispatchMu.Lock()
 	p.mu.Lock()
@@ -384,14 +388,14 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue) {
 		p.cleanupSessionQueueLocked(queue)
 		p.mu.Unlock()
 		session.dispatchMu.Unlock()
-		return
+		return nil
 	}
 	if queue.active >= p.sessionConcurrency(session) {
 		p.makeReadyLocked(queue)
 		p.wakeOrGrowLocked()
 		p.mu.Unlock()
 		session.dispatchMu.Unlock()
-		return
+		return nil
 	}
 
 	// An Application start claim is linearized against Closing by dispatchMu.
@@ -408,7 +412,7 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue) {
 			for _, task := range cancelled {
 				task.cancel()
 			}
-			return
+			return nil
 		}
 	}
 	task := queue.pop()
@@ -420,7 +424,14 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue) {
 	p.mu.Unlock()
 	session.dispatchMu.Unlock()
 
-	defer p.finishCallback(queue)
+	// The deferred finish only covers runtime.Goexit from user code; panics
+	// are recovered by invokeUserTask and take the normal path below.
+	finished := false
+	defer func() {
+		if !finished {
+			p.finishCallback(queue)
+		}
+	}()
 	name := task.name
 	if name == "" {
 		switch p.class {
@@ -433,6 +444,8 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue) {
 		}
 	}
 	session.invokeUserTask(name, &task)
+	finished = true
+	return p.finishCallbackAndNext(queue, worker)
 }
 
 func (p *callbackWorkerPool) finishCallback(queue *callbackSessionQueue) {
@@ -447,6 +460,31 @@ func (p *callbackWorkerPool) finishCallback(queue *callbackSessionQueue) {
 	p.cleanupSessionQueueLocked(queue)
 	p.wakeOrGrowLocked()
 	p.mu.Unlock()
+}
+
+// finishCallbackAndNext is finishCallback followed by nextCandidate under a
+// single pool lock acquisition.
+func (p *callbackWorkerPool) finishCallbackAndNext(queue *callbackSessionQueue, worker *callbackWorker) *callbackSessionQueue {
+	p.mu.Lock()
+	if queue.active == 0 || p.activeCallbacks == 0 {
+		p.mu.Unlock()
+		panic("neta: callback worker accounting underflow")
+	}
+	queue.active--
+	p.activeCallbacks--
+	p.makeReadyLocked(queue)
+	p.cleanupSessionQueueLocked(queue)
+	next := p.popReadyLocked()
+	if next != nil {
+		next.dispatching = true
+	}
+	// Remaining ready lanes may need idle workers; this worker keeps next.
+	p.wakeOrGrowLocked()
+	if next == nil && !worker.idle {
+		p.appendIdleWorkerLocked(worker)
+	}
+	p.mu.Unlock()
+	return next
 }
 
 func (p *callbackWorkerPool) retireIfIdle(worker *callbackWorker) bool {
@@ -495,7 +533,9 @@ func (worker *callbackWorker) run() {
 
 	for {
 		if queue := p.nextCandidate(worker); queue != nil {
-			p.dispatchCandidate(queue)
+			for queue != nil {
+				queue = p.dispatchCandidate(queue, worker)
+			}
 			continue
 		}
 

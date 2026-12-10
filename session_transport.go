@@ -324,7 +324,7 @@ func (s *Session) handlePreBindRequest(frame wire.Frame) error {
 		s.mu.Unlock()
 		return ErrClosing
 	}
-	s.state = SessionStateBinding
+	s.setStateLocked(SessionStateBinding)
 	s.bindSequence = frame.Header.Sequence
 	s.bindType = bind.Type
 	s.systemID = bind.SystemID
@@ -485,7 +485,7 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 			return ErrClosed
 		}
 		if s.state == SessionStateBound {
-			s.state = SessionStateUnbinding
+			s.setStateLocked(SessionStateUnbinding)
 			s.unbindDeadline = time.Now().Add(s.config.unbindTimeout)
 			if s.enquireLinkQueued && !s.enquireLinkWriting {
 				s.removeQueuedControlSequenceLocked(s.enquireLinkSequence)
