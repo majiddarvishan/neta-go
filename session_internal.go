@@ -205,6 +205,49 @@ type inboundFrame struct {
 	completionCapacityErr bool
 }
 
+// sessionAccounting holds the Session's share of queue and owner budgets.
+type sessionAccounting struct {
+	queuedAppBytes            uint64
+	queuedAppFrames           uint32
+	retainedApplicationBytes  uint64
+	retainedCompletionBytes   uint64
+	queuedIncomingBytes       uint64
+	queuedIncomingFrames      uint32
+	outstandingRequestCredits uint32
+	admissionCount            uint32
+	resourceAccountingFailed  bool
+	queuedControlBytes        uint64
+}
+
+// sessionBindExchange tracks the Bind handshake in either role.
+type sessionBindExchange struct {
+	preBindDeadline     time.Time
+	bindDeadline        time.Time
+	bindSequence        uint32
+	bindRequestWriting  bool
+	bindRequestSent     bool
+	bindResponseWriting bool
+	bindResponseSent    bool
+}
+
+// sessionUnbindExchange tracks a locally initiated Graceful Unbind.
+type sessionUnbindExchange struct {
+	unbindDeadline       time.Time
+	unbindSequence       uint32
+	unbindRequestWriting bool
+	unbindRequestSent    bool
+}
+
+// sessionEnquireLinkExchange tracks the idle keepalive probe.
+type sessionEnquireLinkExchange struct {
+	enquireLinkDeadline     time.Time
+	enquireLinkSequence     uint32
+	enquireLinkWriting      bool
+	enquireLinkQueued       bool
+	enquireLinkOutstanding  bool
+	enquireLinkResponseSeen bool
+}
+
 // Session owns exactly one Reader and one serialized Writer for one TCP
 // connection. All mutable protocol state is protected by mu.
 // Session is one bound or binding TCP connection with one Reader and one
@@ -222,57 +265,38 @@ type Session struct {
 	onCloseCredit          *onCloseEventCharge
 	onCloseAdmissionFailed bool
 
-	mu                        sync.Mutex
-	dispatchMu                sync.Mutex
-	panicMu                   sync.Mutex
-	panicLog                  callbackPanicStore
-	cond                      *sync.Cond
-	state                     SessionState
-	stateSnapshot             atomic.Uint32 // mirrors state for lock-free State()
-	systemID                  string
-	bindType                  wire.BindType
-	protocolVersion           ProtocolVersion
-	sequence                  wire.SequenceGenerator
-	pending                   map[uint32]*pendingRequest
-	deadlineHead              *pendingRequest // earliest unsettled Request deadline
-	deadlineTail              *pendingRequest
-	appQueue                  []*outboundFrame
-	controlQueue              []*outboundFrame
-	barrierQueue              []*outboundFrame
-	queuedAppBytes            uint64
-	queuedAppFrames           uint32
-	retainedApplicationBytes  uint64
-	retainedCompletionBytes   uint64
-	queuedIncomingBytes       uint64
-	queuedIncomingFrames      uint32
-	outstandingRequestCredits uint32
-	admissionCount            uint32
-	resourceAccountingFailed  bool
-	queuedControlBytes        uint64
-	activeWrite               *outboundFrame
-	lastActivity              time.Time
-	preBindDeadline           time.Time
-	bindDeadline              time.Time
-	unbindDeadline            time.Time
-	enquireLinkDeadline       time.Time
-	bindSequence              uint32
-	unbindSequence            uint32
-	enquireLinkSequence       uint32
-	bindRequestWriting        bool
-	bindRequestSent           bool
-	bindResponseWriting       bool
-	bindResponseSent          bool
-	unbindRequestWriting      bool
-	unbindRequestSent         bool
-	enquireLinkWriting        bool
-	enquireLinkQueued         bool
-	enquireLinkOutstanding    bool
-	enquireLinkResponseSeen   bool
-	pendingBind               *bindRequestEvent
-	bindRequests              chan bindRequestEvent
-	closeCause                error
-	closeForced               bool
-	started                   bool
+	mu              sync.Mutex
+	dispatchMu      sync.Mutex
+	panicMu         sync.Mutex
+	panicLog        callbackPanicStore
+	cond            *sync.Cond
+	state           SessionState
+	stateSnapshot   atomic.Uint32 // mirrors state for lock-free State()
+	systemID        string
+	bindType        wire.BindType
+	protocolVersion ProtocolVersion
+	sequence        wire.SequenceGenerator
+	pending         map[uint32]*pendingRequest
+	deadlineHead    *pendingRequest // earliest unsettled Request deadline
+	deadlineTail    *pendingRequest
+	appQueue        []*outboundFrame
+	controlQueue    []*outboundFrame
+	barrierQueue    []*outboundFrame
+	activeWrite     *outboundFrame
+	lastActivity    time.Time
+	pendingBind     *bindRequestEvent
+
+	// Grouped protocol state (REV-Q03). The groups are embedded, so fields
+	// keep their names (s.bindSequence, s.queuedAppBytes, ...); all of them
+	// are protected by mu.
+	sessionAccounting
+	sessionBindExchange
+	sessionUnbindExchange
+	sessionEnquireLinkExchange
+	bindRequests chan bindRequestEvent
+	closeCause   error
+	closeForced  bool
+	started      bool
 
 	wake      chan struct{}
 	bound     chan struct{}
