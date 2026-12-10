@@ -38,11 +38,72 @@ const (
 	callbackMaskCompletion
 )
 
+type callbackTaskKind uint8
+
+const (
+	// callbackTaskFunc runs fn / cancelFn (generic, closure-based).
+	callbackTaskFunc callbackTaskKind = iota
+	// callbackTaskCompletion delivers one Request's terminal result.
+	callbackTaskCompletion
+	// callbackTaskRequest delivers one inbound Application Request.
+	callbackTaskRequest
+)
+
+// callbackTask is one queued user callback. Hot-path Completion and OnRequest
+// tasks are typed data rather than closures so dispatch does not allocate
+// (REV-P04); other callbacks use fn/cancelFn.
 type callbackTask struct {
-	session *Session
-	name    string
-	run     func()
-	cancel  func()
+	session  *Session
+	name     string
+	kind     callbackTaskKind
+	fn       func()
+	cancelFn func()
+
+	sequence          uint32
+	pending           *pendingRequest
+	response          Response
+	err               error
+	completionCharge  *completionReadCharge
+	request           Request
+	applicationCharge *applicationReadCharge
+}
+
+// runnable reports whether the task has work to execute.
+func (t *callbackTask) runnable() bool {
+	return t.kind != callbackTaskFunc || t.fn != nil
+}
+
+// run executes the task. Resource releases are deferred so they also happen
+// when user code panics; the caller owns the panic boundary.
+func (t *callbackTask) run() {
+	s := t.session
+	switch t.kind {
+	case callbackTaskCompletion:
+		defer s.releasePending(t.sequence, t.pending)
+		defer t.completionCharge.release()
+		t.pending.completion(t.response, t.err)
+	case callbackTaskRequest:
+		t.applicationCharge.releaseQueue()
+		defer t.applicationCharge.releaseRetained()
+		s.handlers.onRequest(s, t.request)
+	default:
+		t.fn()
+	}
+}
+
+// cancel releases the resources of a task that will never run.
+func (t *callbackTask) cancel() {
+	switch t.kind {
+	case callbackTaskCompletion:
+		t.completionCharge.release()
+		t.session.releasePending(t.sequence, t.pending)
+	case callbackTaskRequest:
+		t.applicationCharge.releaseAll()
+	default:
+		if t.cancelFn != nil {
+			t.cancelFn()
+		}
+	}
 }
 
 // sessionCallbackDispatcher is deliberately private. Implementations must only
@@ -86,6 +147,13 @@ type outboundFrame struct {
 	afterWrite         func()
 }
 
+// requestRecord co-allocates a Request's pending state and its outbound
+// frame descriptor (REV-P04).
+type requestRecord struct {
+	pending pendingRequest
+	frame   outboundFrame
+}
+
 type pendingRequest struct {
 	completion     CompletionHandler
 	deadline       time.Time
@@ -94,6 +162,10 @@ type pendingRequest struct {
 	writerClaimed  bool
 	requestCredit  bool
 	creditReleased bool
+
+	// responseCharge accounts the single matched Response (REV-P04: stored
+	// here instead of a separate allocation per Response).
+	responseCharge completionReadCharge
 
 	// Intrusive deadline-list links (REV-P03); valid while linked.
 	linked       bool
@@ -196,6 +268,9 @@ type Session struct {
 	closing   chan struct{}
 	closeOnce sync.Once
 	wg        sync.WaitGroup
+
+	// One callback lane per class, owned by the owner pool's mutex.
+	callbackLanes [callbackOnClose + 1]callbackSessionQueue
 
 	// Optional internal benchmark hook; nil on production Sessions.
 	deadlineSettlementObserver func(time.Time, time.Time)
@@ -489,8 +564,7 @@ func (s *Session) markBound(systemID string, bindType wire.BindType) {
 		task := callbackTask{
 			session: s,
 			name:    "OnBound",
-			run:     func() { s.handlers.onBound(s) },
-			cancel:  func() {},
+			fn:      func() { s.handlers.onBound(s) },
 		}
 		accepted = s.enqueueCallbackWithDispatchLock(callbackApplication, task)
 	}
@@ -508,8 +582,7 @@ func (s *Session) dispatchBound() {
 	task := callbackTask{
 		session: s,
 		name:    "OnBound",
-		run:     func() { s.handlers.onBound(s) },
-		cancel:  func() {},
+		fn:      func() { s.handlers.onBound(s) },
 	}
 	if !s.enqueueCallback(callbackApplication, task) {
 		s.beginClose(ErrCapacity, true)
@@ -529,15 +602,11 @@ func (s *Session) enqueueCallbackWithDispatchLock(class callbackClass, task call
 	forcedClose := s.state >= SessionStateClosing && s.closeForced
 	s.mu.Unlock()
 	if forcedClose && class == callbackApplication {
-		if task.cancel != nil {
-			task.cancel()
-		}
+		task.cancel()
 		return false
 	}
 	if s.dispatcher == nil {
-		if task.cancel != nil {
-			task.cancel()
-		}
+		task.cancel()
 		return false
 	}
 	var accepted bool
@@ -549,7 +618,7 @@ func (s *Session) enqueueCallbackWithDispatchLock(class callbackClass, task call
 	case callbackOnClose:
 		accepted = s.dispatcher.enqueueOnClose(task)
 	}
-	if !accepted && task.cancel != nil {
+	if !accepted {
 		task.cancel()
 	}
 	return accepted
@@ -690,8 +759,8 @@ func (s *Session) reserveIncomingApplicationLocked(frameBytes uint64) (*applicat
 	return &applicationReadCharge{session: s, bytes: frameBytes}, nil
 }
 
-func (s *Session) reserveCompletionLocked(frameBytes uint64) *completionReadCharge {
-	if frameBytes == 0 {
+func (s *Session) reserveCompletionLocked(pending *pendingRequest, frameBytes uint64) *completionReadCharge {
+	if frameBytes == 0 || pending == nil {
 		return nil
 	}
 	nextRetainedBytes, ok := checkedAddUint64(s.retainedCompletionBytes, frameBytes)
@@ -702,7 +771,8 @@ func (s *Session) reserveCompletionLocked(frameBytes uint64) *completionReadChar
 		return nil
 	}
 	s.retainedCompletionBytes = nextRetainedBytes
-	return &completionReadCharge{session: s, bytes: frameBytes}
+	pending.responseCharge = completionReadCharge{session: s, bytes: frameBytes}
+	return &pending.responseCharge
 }
 
 func (s *Session) reserveOutgoingApplicationLocked(frameBytes uint64) error {
@@ -960,11 +1030,11 @@ func (s *Session) finishClose() {
 		task := callbackTask{
 			session: s,
 			name:    "OnClose",
-			run: func() {
+			fn: func() {
 				defer credit.release()
 				s.handlers.onClose(s, cause)
 			},
-			cancel: credit.release,
+			cancelFn: credit.release,
 		}
 		s.enqueueCallback(callbackOnClose, task)
 	}

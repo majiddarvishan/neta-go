@@ -73,7 +73,14 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 	if err := armDeadline(wire.HeaderSize - 1); err != nil {
 		return inboundFrame{}, err
 	}
-	if _, err := io.ReadFull(reader, headerBytes[1:]); err != nil {
+	// Peek+Discard reads the rest of the Header without passing a stack
+	// array through an interface (which would heap-allocate it per Frame).
+	rest, err := reader.Peek(wire.HeaderSize - 1)
+	if err != nil {
+		return inboundFrame{}, err
+	}
+	copy(headerBytes[1:], rest)
+	if _, err := reader.Discard(wire.HeaderSize - 1); err != nil {
 		return inboundFrame{}, err
 	}
 	header, err := wire.ParseHeader(headerBytes[:])
@@ -131,7 +138,7 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		if pending == nil || pending.settled || !pending.writerClaimed {
 			ignoreResponse = true
 		} else {
-			completionCharge = s.reserveCompletionLocked(uint64(header.Length))
+			completionCharge = s.reserveCompletionLocked(pending, uint64(header.Length))
 			completionCapacityErr = completionCharge == nil
 		}
 	}
@@ -404,17 +411,12 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 			inbound.applicationCharge.releaseAll()
 			return nil
 		}
-		payload := frame.Body
-		charge := inbound.applicationCharge
 		task := callbackTask{
-			session: s,
-			name:    "OnRequest",
-			run: func() {
-				charge.releaseQueue()
-				defer charge.releaseRetained()
-				s.handlers.onRequest(s, Request{Sequence: frame.Header.Sequence, Payload: payload})
-			},
-			cancel: func() { charge.releaseAll() },
+			session:           s,
+			name:              "OnRequest",
+			kind:              callbackTaskRequest,
+			request:           Request{Sequence: frame.Header.Sequence, Payload: frame.Body},
+			applicationCharge: inbound.applicationCharge,
 		}
 		accepted := s.enqueueCallbackWithDispatchLock(callbackApplication, task)
 		s.dispatchMu.Unlock()
@@ -527,19 +529,15 @@ const (
 	maxWriteBatchBytes  = 64 << 10
 )
 
-// nextOutboundLocked returns the queue holding the next frame in priority
-// order: control, then Application FIFO, then the Unbind barrier, which can
-// never pass a previously admitted Application frame.
-func (s *Session) nextOutboundLocked() *[]*outboundFrame {
-	switch {
-	case len(s.controlQueue) > 0:
-		return &s.controlQueue
-	case len(s.appQueue) > 0:
-		return &s.appQueue
-	case len(s.barrierQueue) > 0:
-		return &s.barrierQueue
+// dropFrontFrames removes the first n frames in place, keeping the slice's
+// backing array so a drained queue does not reallocate on the next append.
+func dropFrontFrames(queue []*outboundFrame, n int) []*outboundFrame {
+	if n == 0 {
+		return queue
 	}
-	return nil
+	remaining := copy(queue, queue[n:])
+	clear(queue[remaining:])
+	return queue[:remaining]
 }
 
 // endsWriteBatch reports whether item must be the last frame of its batch:
@@ -604,17 +602,28 @@ func (s *Session) writerLoop() {
 		buffers = buffers[:0]
 		batchBytes := 0
 		wakeControl := false
+		// Priority order: control, then Application FIFO, then the Unbind
+		// barrier, which can never pass a previously admitted Application
+		// frame. Queues are read by index and compacted once per batch.
+		controlTaken, appTaken, barrierTaken := 0, 0, 0
 		for len(batch) < maxWriteBatchFrames {
-			queue := s.nextOutboundLocked()
-			if queue == nil {
+			var item *outboundFrame
+			var taken *int
+			switch {
+			case controlTaken < len(s.controlQueue):
+				item, taken = s.controlQueue[controlTaken], &controlTaken
+			case appTaken < len(s.appQueue):
+				item, taken = s.appQueue[appTaken], &appTaken
+			case barrierTaken < len(s.barrierQueue):
+				item, taken = s.barrierQueue[barrierTaken], &barrierTaken
+			}
+			if item == nil {
 				break
 			}
-			item := (*queue)[0]
 			if len(batch) > 0 && batchBytes+len(item.bytes) > maxWriteBatchBytes {
 				break
 			}
-			(*queue)[0] = nil
-			*queue = (*queue)[1:]
+			*taken++
 			s.claimOutboundLocked(item)
 			batch = append(batch, item)
 			buffers = append(buffers, item.bytes)
@@ -627,6 +636,9 @@ func (s *Session) writerLoop() {
 				break
 			}
 		}
+		s.controlQueue = dropFrontFrames(s.controlQueue, controlTaken)
+		s.appQueue = dropFrontFrames(s.appQueue, appTaken)
+		s.barrierQueue = dropFrontFrames(s.barrierQueue, barrierTaken)
 		s.activeWrite = batch[len(batch)-1]
 		writeStartedAt := time.Now()
 		s.mu.Unlock()

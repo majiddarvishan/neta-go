@@ -35,7 +35,7 @@ func newWorkerTestSession(dispatcher *ownerCallbackDispatcher, applicationConcur
 
 func enqueueWorkerTestTask(t *testing.T, session *Session, class callbackClass, run, cancel func()) {
 	t.Helper()
-	if !session.enqueueCallback(class, callbackTask{session: session, run: run, cancel: cancel}) {
+	if !session.enqueueCallback(class, callbackTask{session: session, fn: run, cancelFn: cancel}) {
 		t.Fatalf("failed to enqueue callback class %d", class)
 	}
 }
@@ -460,11 +460,11 @@ func TestWorkerConcurrentEnqueueAndIdleRetirementNeverStrandsWork(t *testing.T) 
 			defer enqueuers.Done()
 			task := callbackTask{
 				session: session,
-				run: func() {
+				fn: func() {
 					ran.Add(1)
 					done <- struct{}{}
 				},
-				cancel: func() {
+				cancelFn: func() {
 					cancelled.Add(1)
 					done <- struct{}{}
 				},
@@ -517,14 +517,14 @@ func TestWorkerConcurrentEnqueueAndForcedCloseSettlesEachTaskOnce(t *testing.T) 
 			<-start
 			task := callbackTask{
 				session: session,
-				run: func() {
+				fn: func() {
 					if !once[index].CompareAndSwap(false, true) {
 						duplicates.Add(1)
 					}
 					time.Sleep(time.Microsecond)
 					settled.Add(1)
 				},
-				cancel: func() {
+				cancelFn: func() {
 					if !once[index].CompareAndSwap(false, true) {
 						duplicates.Add(1)
 					}

@@ -72,6 +72,9 @@ type callbackWorkerPool struct {
 	retiredWorkers  uint64
 }
 
+// maxRetainedLaneCapacity bounds the task backing array an idle lane keeps.
+const maxRetainedLaneCapacity = 16
+
 type callbackSessionQueue struct {
 	session *Session
 
@@ -101,7 +104,13 @@ func (q *callbackSessionQueue) pop() callbackTask {
 	q.tasks[q.head] = callbackTask{}
 	q.head++
 	if q.head == len(q.tasks) {
-		q.tasks = nil
+		// Keep a small backing array for the next burst (REV-P04); release
+		// large ones so an idle Session does not retain burst capacity.
+		if cap(q.tasks) > maxRetainedLaneCapacity {
+			q.tasks = nil
+		} else {
+			q.tasks = q.tasks[:0]
+		}
 		q.head = 0
 	} else if q.head >= 64 && q.head*2 >= len(q.tasks) {
 		remaining := copy(q.tasks, q.tasks[q.head:])
@@ -156,14 +165,17 @@ func newCallbackWorkerPool(class callbackClass, maxWorkers uint32, idleGrace tim
 }
 
 func (p *callbackWorkerPool) enqueue(task callbackTask) bool {
-	if p == nil || task.session == nil || task.run == nil {
+	if p == nil || task.session == nil || !task.runnable() {
 		return false
 	}
 
 	p.mu.Lock()
 	queue := p.sessions[task.session]
 	if queue == nil {
-		queue = &callbackSessionQueue{session: task.session}
+		// Each Session embeds one lane per callback class; a lane is only
+		// registered here while it has queued or active work.
+		queue = &task.session.callbackLanes[p.class]
+		queue.session = task.session
 		p.sessions[task.session] = queue
 	}
 	queue.append(task)
@@ -190,9 +202,7 @@ func (p *callbackWorkerPool) cancelUnstarted(session *Session) {
 	p.mu.Unlock()
 
 	for _, task := range cancelled {
-		if task.cancel != nil {
-			task.cancel()
-		}
+		task.cancel()
 	}
 }
 
@@ -396,9 +406,7 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue) {
 			p.mu.Unlock()
 			session.dispatchMu.Unlock()
 			for _, task := range cancelled {
-				if task.cancel != nil {
-					task.cancel()
-				}
+				task.cancel()
 			}
 			return
 		}
@@ -424,7 +432,7 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue) {
 			name = "OnClose"
 		}
 	}
-	session.invokeUserCallback(name, task.run)
+	session.invokeUserTask(name, &task)
 }
 
 func (p *callbackWorkerPool) finishCallback(queue *callbackSessionQueue) {

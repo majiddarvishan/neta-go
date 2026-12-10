@@ -80,8 +80,12 @@ func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uin
 		return 0, ErrCapacity
 	}
 	binary.BigEndian.PutUint32(frame[6:10], sequence)
-	pending := &pendingRequest{completion: completion, requestCredit: true}
-	item := &outboundFrame{bytes: frame, requestSeq: sequence, applicationCharged: true}
+	record := &requestRecord{
+		pending: pendingRequest{completion: completion, requestCredit: true},
+		frame:   outboundFrame{bytes: frame, requestSeq: sequence, applicationCharged: true},
+	}
+	pending := &record.pending
+	item := &record.frame
 	if err := s.enqueueApplicationLocked(item); err != nil {
 		s.releaseOutgoingApplicationReservationLocked(frameBytes)
 		s.releaseRequestAdmissionLocked()
@@ -360,17 +364,14 @@ func (s *Session) completionTaskLocked(sequence uint32, pending *pendingRequest,
 
 func (s *Session) completionTaskWithChargeLocked(sequence uint32, pending *pendingRequest, response Response, resultErr error, charge *completionReadCharge) callbackTask {
 	return callbackTask{
-		session: s,
-		name:    "Completion",
-		run: func() {
-			defer s.releasePending(sequence, pending)
-			defer charge.release()
-			pending.completion(response, resultErr)
-		},
-		cancel: func() {
-			charge.release()
-			s.releasePending(sequence, pending)
-		},
+		session:          s,
+		name:             "Completion",
+		kind:             callbackTaskCompletion,
+		sequence:         sequence,
+		pending:          pending,
+		response:         response,
+		err:              resultErr,
+		completionCharge: charge,
 	}
 }
 
@@ -405,8 +406,8 @@ func buildStreamFrame(command wire.CommandID, status wire.CommandStatus, sequenc
 		}
 		return nil, fmt.Errorf("%w: %v", ErrProtocol, err)
 	}
-	frame := make([]byte, length)
-	copy(frame[:wire.HeaderSize], header[:])
-	copy(frame[wire.HeaderSize:], payload)
-	return frame, nil
+	// append grows from the 10-byte header without zeroing the payload area
+	// first (make+copy would memclr then overwrite it; REV-P04).
+	frame := append(header[:wire.HeaderSize:wire.HeaderSize], payload...)
+	return frame[:length:length], nil
 }

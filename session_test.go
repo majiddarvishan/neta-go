@@ -62,9 +62,7 @@ func (d *testSessionDispatcher) cancelUnstarted(session *Session, mask callbackC
 	d.completion = filter(d.completion, mask&callbackMaskCompletion != 0)
 	d.mu.Unlock()
 	for _, task := range cancelled {
-		if task.cancel != nil {
-			task.cancel()
-		}
+		task.cancel()
 	}
 }
 
