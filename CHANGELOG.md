@@ -4,7 +4,33 @@ Notable neta-go changes are recorded here.
 
 ## Unreleased
 
-Future fixes and qualification follow-ups will be recorded here.
+REV improvement backlog (owner decision §87). Additive API only; wire format and defaults unchanged.
+Benchmark figures below are local advisory measurements (WSL2, 4 vCPU), not an SLA or baseline.
+
+### Added
+- `Session.Request(ctx, payload)` and `Client.Request` — synchronous Request/Response.
+- `Client.SendRequest` / `Client.SendNoWait` on the current Bound Session (`ErrNotBound` when disconnected).
+- `Server.Session(systemID)` and `Server.Sessions()`.
+- `SendRequestOwned` / `SendNoWaitOwned` — ownership-transfer sends without the payload copy.
+- `WithClientDialer` (`DialFunc`) and `WithServerListener` — TLS, Unix sockets and custom transports.
+- `WorkerLimits`, `WithClientWorkers` / `WithServerWorkers`, `WithClientWorkerIdleGrace` / `WithServerWorkerIdleGrace`.
+- `Session.Stats`, `Client.Stats`, `Server.Stats`; optional `WithClientLogger` / `WithServerLogger` (`*slog.Logger`).
+- `Client.WaitCallbacks` / `Server.WaitCallbacks` — wait for user callbacks to drain after Stop.
+- `WithServerMaxPendingPreBindSessionsPerIP` — optional per-IP Pre-Bind limit (default disabled).
+- `StatusOK`, `StatusFailed`, `ErrNilHandler`.
+- Advisory `Static analysis` workflow (staticcheck, govulncheck).
+
+### Changed (performance, no contract change)
+- Writer batches ready frames into one `writev` with one write deadline.
+- Buffered Reader (16 KiB); the Frame Assembly deadline is armed only when a frame is incomplete.
+- Request deadlines kept in admission order: the control loop checks only the earliest one.
+- Typed callback tasks, embedded callback lanes and co-allocated Request records: 21 → 7 allocations per Request/Response.
+- Fewer lock acquisitions: combined ledger transactions and a lock-free `Session.State()`.
+- Accept loop: capped exponential backoff for resource errors instead of the deprecated `Temporary()`.
+- Internal: Session state grouped into sub-structs; QA-007 test files renamed by behavior.
+
+### Documentation
+- Shorter README with a tested quick start; option tiers; TLS guide; Observability section; `STATUS.md`.
 
 ## v1.0.0 — 2026-11-20 (official release; qualification ongoing)
 

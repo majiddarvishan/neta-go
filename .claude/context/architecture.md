@@ -30,6 +30,7 @@ docs/                       API, CONFIGURATION, LIFECYCLE, PROTOCOL, PERFORMANCE
 | `worker_scheduler.go` | owner-scoped Application / Completion / OnClose worker pools; fair round-robin between Sessions; idle retirement |
 | `resource_ledger.go`, `resource_charges.go` | Session + owner budgets (queued bytes/frames, retained bytes, request credits, OnClose event credits) |
 | `config.go`, `options.go` | immutable config, defaults, hard maxima, validation; `With...` functional options |
+| `stats.go`, `callback_wait.go` | (REV branch) `Stats()` snapshots; `WaitCallbacks(ctx)` drain |
 | `types.go`, `state.go`, `errors.go`, `diagnostics.go` | public types, `SessionState`, `ConfigError`/`OperationError` + sentinels, callback-panic diagnostics |
 
 ## Runtime model (key contracts)
@@ -60,3 +61,12 @@ Timeouts: request/frame-assembly/connect/bind/pre-bind/write 30s, unbind 10s, En
 (app/completion/onclose; min 4/2/2; capped at 128/64/32 for ≥32 procs), 32768 requests,
 512 MiB app / 256 MiB completion retained bytes. Server: 1024 bound sessions, 128 pending pre-bind,
 256 MiB / 65536 aggregate queued frames.
+
+## REV branch changes (not in v1.0.0)
+
+Writer batches frames with `net.Buffers` (≤64 frames / 64 KiB); Reader uses a 16 KiB `bufio.Reader`;
+Request deadlines are an intrusive admission-ordered list (control loop checks only the head);
+typed `callbackTask` + embedded callback lanes (7 allocs/op RR). New API: `Session/Client.Request(ctx)`,
+`Client.SendRequest/SendNoWait`, `Server.Session/Sessions`, `Send*Owned`, `WithClientDialer`,
+`WithServerListener`, `WorkerLimits` + grouped options, `Stats()`, `With*Logger(*slog.Logger)`,
+`WaitCallbacks`, `WithServerMaxPendingPreBindSessionsPerIP`, `StatusOK/StatusFailed`, `ErrNilHandler`.

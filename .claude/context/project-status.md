@@ -41,13 +41,12 @@ PV-02 version negotiation (future), PV-04/05 capability/version extensions (futu
 R-01 exact-SHA release evidence/gate review; R-02 protected-main policy & publisher preflight.
 P9-06 (publication) closed under owner override §85.
 
-### Improvement backlog (2026-12-10, PROPOSED, not authorized)
-Senior review for the owner goal "ease of use + high performance":
-`.codex/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md`; 24 tasks REV-P01…P07,
-REV-U01…U09, REV-S01…S03, REV-Q01…Q04, REV-D01 in `.codex/TASKS.md` (separate from the 17 Phase Q
-packages). Top items: writev batching (P01), buffered reader (P02), O(1) FIFO request deadlines (P03,
-supersedes QA-004 linear-scan decision), sync `Request(ctx)` (U01), Client send methods (U02),
-`Server.Session(id)` (U03), pluggable Dialer/Listener for TLS (U06).
+### Improvement backlog (2026-12-10) — implemented on branch, PR not opened
+Owner authorized all 24 REV items (DECISION_LOG §87). Branch `feature/rev-improvements-2026-12-10`
+(one commit per item, pushed). 19 DONE, 4 PARTIAL (P05 pool sharding deferred; S02 default
+unchanged; Q04 Phase Q file names kept; D01 no archiving), P06 evaluated/not adopted (owner decision).
+Additive API only, no wire/default change. Merge with **squash** (a test binary is in branch history).
+Review: `.codex/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md`; status: `STATUS.md`.
 
 ## Pending housekeeping noted in HANDOFF
 - Branch cleanup after preserving unique docs (Q-COR-03 seed-replay note is now on main).
