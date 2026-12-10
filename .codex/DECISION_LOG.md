@@ -1802,3 +1802,11 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Accounting:** `P9-06` (actual publication) is **[x] CLOSED under the explicit owner override in §85**, but independent release/readiness reviews `R-01`, `R-02` stay OPEN. The originally normalized **20** work packages decrease by one: **19 outstanding = 10 Qualification + 7 Owner Decisions + 2 Release**. There is **no** technical sign-off for Q-ENV-01, Q-COR-01..04, QA-004/005 or MEM-004/005/006, no accepted canonical `retained-attributed-B`, numeric baseline or absolute SLA; mandatory Performance Gate remains DISABLED. [Official qualification-gap notes](../docs/RELEASE_V1.0.0_NOTES.md).
 
 **Branch-cleanup trigger is separate:** [GA evidence marker](GA_RELEASE_VERIFIED_2026-11-20.md) is the one-shot input to the [obsolete merged branch cleanup workflow](../.github/workflows/cleanup-merged-release-branches.yml). The 11 former merged #28–#38 source branches, GA #39 source branch and current verification PR source branch may be deleted only with `merged_at!=null`, base main, live branch HEAD identical to merged PR's head SHA, and not protected. **This decision is not a claim that cleanup already ran**; verify branch listing and workflow outcome after this documentation PR merges. Preserve both tags and main.
+
+## 87. REV improvement backlog — owner authorizes implementation of all items (2026-12-10)
+
+**Owner instruction (2026-12-10):** "commit and push, and implement all of these proposals one by one" for the 24 REV-* tasks in [TASKS.md](TASKS.md) from the [architecture/performance/usability review](NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md).
+
+**Scope authorized:** implementation on branch `feature/rev-improvements-2026-12-10`, one commit per task, including the items marked [OD]: REV-P03 supersedes the QA-004 "linear scan preserved" implementation choice (the QA-004 detection-latency contract itself is unchanged); additive Public API for v1.1.0 (REV-U01..U08, REV-P07); default/behavior hardening in REV-S02.
+
+**Boundaries kept:** wire format unchanged and V1/V2 byte-identical; existing Public API unchanged (additions only); no tag, release, Performance Gate, numeric baseline or SLA. Benchmark numbers are local advisory evidence only. Merge to protected `main` still requires a PR with green required checks and owner review.

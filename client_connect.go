@@ -50,7 +50,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		return nil
 	}
 
-	err, retryable := c.connectAttempt(ctx)
+	retryable, err := c.connectAttempt(ctx)
 	if err != nil {
 		if retryable && c.config.autoReconnect {
 			c.startReconnectSupervisor()
@@ -67,7 +67,7 @@ func (c *Client) Connect(ctx context.Context) error {
 // connectAttempt runs while the caller owns connectGate. Only Dial failures
 // are retryable before the first Bound generation; Bind rejection and Bind
 // timeout are deliberately terminal for that attempt.
-func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
+func (c *Client) connectAttempt(ctx context.Context) (retryable bool, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -75,7 +75,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		c.mu.Lock()
 		if c.stopped {
 			c.mu.Unlock()
-			return ErrClosed, false
+			return false, ErrClosed
 		}
 		current := c.current
 		c.mu.Unlock()
@@ -83,11 +83,11 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 			break
 		}
 		if current.State() == SessionStateBound {
-			return nil, false
+			return false, nil
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err(), false
+			return false, ctx.Err()
 		case <-current.Done():
 		}
 		c.mu.Lock()
@@ -100,7 +100,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 	c.mu.Lock()
 	if c.stopped {
 		c.mu.Unlock()
-		return ErrClosed, false
+		return false, ErrClosed
 	}
 	c.generation++
 	generation := c.generation
@@ -130,7 +130,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		if conn != nil {
 			_ = conn.Close()
 		}
-		return ctx.Err(), false
+		return false, ctx.Err()
 	}
 	if attemptCtx.Err() != nil {
 		if conn != nil {
@@ -140,21 +140,21 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		stopped := c.stopped
 		c.mu.Unlock()
 		if stopped {
-			return ErrClosed, false
+			return false, ErrClosed
 		}
-		return context.Canceled, false
+		return false, context.Canceled
 	}
 	if errors.Is(dialContextErr, context.DeadlineExceeded) {
 		if conn != nil {
 			_ = conn.Close()
 		}
-		return newOperationError("dial", ErrConnectTimeout), true
+		return true, newOperationError("dial", ErrConnectTimeout)
 	}
 	if dialErr != nil {
-		return newOperationError("dial", dialErr), true
+		return true, newOperationError("dial", dialErr)
 	}
 	if conn == nil {
-		return newOperationError("dial", ErrConnectTimeout), true
+		return true, newOperationError("dial", ErrConnectTimeout)
 	}
 
 	handlers := sessionHandlers{
@@ -181,14 +181,14 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		c.resources,
 	)
 	if err != nil {
-		return err, false
+		return false, err
 	}
 
 	if err := session.waitBound(attemptCtx); err != nil {
 		if ctx.Err() != nil {
 			session.Close()
 			<-session.Done()
-			return ctx.Err(), false
+			return false, ctx.Err()
 		}
 		c.mu.Lock()
 		stopped := c.stopped
@@ -196,13 +196,13 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		if stopped || errors.Is(attemptCtx.Err(), context.Canceled) {
 			session.Close()
 			<-session.Done()
-			return ErrClosed, false
+			return false, ErrClosed
 		}
 		cause := session.Err()
 		if cause == nil {
 			cause = err
 		}
-		return cause, false
+		return false, cause
 	}
 
 	if session.State() != SessionStateBound {
@@ -210,7 +210,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		if cause == nil {
 			cause = ErrClosed
 		}
-		return cause, false
+		return false, cause
 	}
 	c.mu.Lock()
 	currentGeneration := !c.stopped &&
@@ -221,9 +221,9 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 	if !currentGeneration {
 		session.Close()
 		<-session.Done()
-		return ErrClosed, false
+		return false, ErrClosed
 	}
-	return nil, false
+	return false, nil
 }
 
 func (c *Client) clientSessionBound(generation uint64, session *Session) {
@@ -349,7 +349,7 @@ func (c *Client) reconnectLoop(ctx context.Context, done chan struct{}) {
 			return
 		case <-c.connectGate:
 		}
-		err, retryable := c.connectAttempt(ctx)
+		retryable, err := c.connectAttempt(ctx)
 		c.connectGate <- struct{}{}
 		if err == nil {
 			pendingRetry = false

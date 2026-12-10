@@ -34,6 +34,8 @@ var (
 	ErrBindRejected = errors.New("neta: bind rejected")
 	// ErrCallbackPanic indicates that a user callback panicked and initiated Session close.
 	ErrCallbackPanic = errors.New("neta: callback panic")
+	// ErrNilHandler indicates that a required callback argument is nil.
+	ErrNilHandler = errors.New("neta: handler must not be nil")
 	// ErrProtocol indicates a malformed or directionally invalid protocol operation.
 	ErrProtocol = errors.New("neta: protocol error")
 )

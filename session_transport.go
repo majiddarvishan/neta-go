@@ -629,7 +629,8 @@ func writeFullFrameUntil(conn net.Conn, frame []byte, deadline time.Time) error 
 			written += n
 		}
 		if err != nil {
-			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
 				return fmt.Errorf("%w: %v", ErrWriteTimeout, err)
 			}
 			return err

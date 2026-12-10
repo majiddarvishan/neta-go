@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -101,6 +102,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 	close(ready)
 	defer close(done)
 
+	var acceptBackoff time.Duration
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -110,9 +112,11 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			if stopping {
 				return
 			}
-			var netErr net.Error
-			if errors.As(err, &netErr) && netErr.Temporary() {
-				timer := time.NewTimer(5 * time.Millisecond)
+			if retryableAcceptError(err) {
+				// Capped exponential backoff, as in net/http, so a sustained
+				// resource shortage (for example EMFILE) does not spin.
+				acceptBackoff = nextAcceptBackoff(acceptBackoff)
+				timer := time.NewTimer(acceptBackoff)
 				<-timer.C
 				continue
 			}
@@ -127,6 +131,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			return
 		}
 
+		acceptBackoff = 0
 		acceptedAt := time.Now()
 		s.mu.Lock()
 		if s.stopping {
@@ -180,6 +185,34 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 		session.signalControl()
 		go s.handleBind(session)
 	}
+}
+
+const (
+	minAcceptBackoff = 5 * time.Millisecond
+	maxAcceptBackoff = time.Second
+)
+
+func nextAcceptBackoff(previous time.Duration) time.Duration {
+	if previous <= 0 {
+		return minAcceptBackoff
+	}
+	if next := 2 * previous; next < maxAcceptBackoff {
+		return next
+	}
+	return maxAcceptBackoff
+}
+
+// retryableAcceptError reports whether Accept may succeed later on the same
+// listener. net.Error.Temporary is deprecated; resource exhaustion errors are
+// identified explicitly, and a Timeout from a listener deadline is retryable.
+func retryableAcceptError(err error) bool {
+	if errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE) ||
+		errors.Is(err, syscall.ENOBUFS) || errors.Is(err, syscall.ENOMEM) ||
+		errors.Is(err, syscall.ECONNABORTED) || errors.Is(err, syscall.ECONNRESET) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 func (s *Server) releasePendingSocket() {

@@ -24,7 +24,7 @@ func (s *Session) ProtocolVersion() ProtocolVersion {
 // network I/O, and reports its terminal result through completion.
 func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uint32, error) {
 	if completion == nil {
-		return 0, fmt.Errorf("neta: SendRequest requires a non-nil CompletionHandler")
+		return 0, fmt.Errorf("%w: SendRequest requires a CompletionHandler", ErrNilHandler)
 	}
 	frameBytes, err := streamFrameSize(payload)
 	if err != nil {

@@ -29,6 +29,15 @@ const (
 	ProtocolVersionV2 ProtocolVersion = 2
 )
 
+// Stream Response status values. The wire carries a raw byte; any other value
+// is passed through unchanged and is application-defined.
+const (
+	// StatusOK is the neta-cpp success status (0x00).
+	StatusOK uint8 = 0x00
+	// StatusFailed is the neta-cpp generic failure status (0xFF).
+	StatusFailed uint8 = 0xFF
+)
+
 // Request is an inbound Application Request delivered to a Client or Server handler.
 // Payload is an owned snapshot and may be retained after the handler returns.
 type Request struct {

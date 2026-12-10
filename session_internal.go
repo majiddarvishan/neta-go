@@ -224,10 +224,8 @@ func newSessionWithResources(conn net.Conn, config sessionConfig, identity sessi
 		}
 	}
 	s.cond = sync.NewCond(&s.mu)
-	if identity.role == sessionRoleClient || identity.role == sessionRoleServer {
-		// A zero bind type is a valid uni-directional Bind. Callers that create
-		// an already-bound Session must provide the negotiated type explicitly.
-	}
+	// A zero bind type is a valid uni-directional Bind. Callers that create an
+	// already-bound Session must provide the negotiated type explicitly.
 	return s
 }
 
