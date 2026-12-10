@@ -8,6 +8,22 @@ All configuration uses typed Functional Options:
 
 Options are applied before final validation. The resulting configuration is immutable for the lifetime of that owner; there is no live hot reload. A zero-value/nil option is invalid. A nil option slice is equivalent to no additional Session overrides.
 
+## Which options do I need?
+
+Most applications need only the first tier; the defaults are safe for the rest.
+
+| Tier | Client | Server |
+|---|---|---|
+| **Essential** | `WithClientAddress`, `WithClientSystemID`, `WithClientOnRequestHandler` (bidirectional peers) | `WithServerListenAddress` (or `WithServerListener`), `WithServerOnRequestHandler` |
+| **Common** | `WithAutoReconnect`, `WithConnectTimeout`, `WithClientOnBoundHandler`, `WithClientOnCloseHandler`, `WithClientDialer` (TLS) | `WithBindValidator`, `WithServerOnBoundHandler`, `WithServerOnCloseHandler`, `WithServerMaxBoundSessions` |
+| **Tuning** | `WithClientWorkers`, `WithClientWorkerIdleGrace`, `WithClientSessionOptions(WithRequestTimeout(...), ...)` | `WithServerWorkers`, `WithServerWorkerIdleGrace`, `WithServerSessionOptions(...)` |
+| **Expert** | Per-pool worker/grace options, retained-byte budgets, OnClose credits, outstanding-request credits | The same, plus aggregate queue budgets and pre-Bind limits |
+
+`WithClientWorkers(neta.WorkerLimits{Application: 8})` and `WithServerWorkers(...)` set several
+worker ceilings at once; zero fields keep the default. `WithClientWorkerIdleGrace` /
+`WithServerWorkerIdleGrace` set the grace of all three pools. When grouped and per-pool options
+are both given, the later option wins.
+
 ## Client options
 
 | Option | Default | Validation / behavior |
@@ -23,6 +39,8 @@ Options are applied before final validation. The resulting configuration is immu
 | `WithClientOnRequestHandler` | nil | Handles inbound peer Stream Requests on a bidirectional Client Session; nil drains/ignores; non-nil is incompatible with `BindTypeUniDirectional` |
 | `WithClientOnCloseHandler` | nil | Optional best-effort OnClose callback |
 | `WithClientSessionOptions` | Session defaults | Applies copied Session options to every Client generation |
+| `WithClientWorkers` | — | Sets non-zero fields of `WorkerLimits{Application, Completion, OnClose}` |
+| `WithClientWorkerIdleGrace` | — | Sets the idle grace of all three Client pools |
 | `WithClientApplicationWorkers` | GOMAXPROCS-derived | 1..512 active Application workers per Client |
 | `WithClientCompletionWorkers` | GOMAXPROCS-derived | 1..256 active Completion workers per Client |
 | `WithClientOnCloseWorkers` | GOMAXPROCS-derived | 1..128 active OnClose workers per Client |
@@ -50,6 +68,8 @@ Options are applied before final validation. The resulting configuration is immu
 | `WithServerMaxPendingPreBindSessions` | 128 | Must be positive; no separate upper hard maximum is imposed by the current validator |
 | `WithServerMaxAggregateQueuedApplicationBytes` | 256 MiB | Positive Server-wide queued Application byte budget |
 | `WithServerMaxAggregateQueuedApplicationFrames` | 65536 | 1..262144 aggregate queued Application frames |
+| `WithServerWorkers` | — | Sets non-zero fields of `WorkerLimits{Application, Completion, OnClose}` |
+| `WithServerWorkerIdleGrace` | — | Sets the idle grace of all three Server pools |
 | `WithServerApplicationWorkers` | GOMAXPROCS-derived | 1..512 active Application workers per Server |
 | `WithServerCompletionWorkers` | GOMAXPROCS-derived | 1..256 active Completion workers per Server |
 | `WithServerOnCloseWorkers` | GOMAXPROCS-derived | 1..128 active OnClose workers per Server |

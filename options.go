@@ -399,3 +399,55 @@ func itoa(value int) string {
 	}
 	return string(buf[i:])
 }
+
+// WorkerLimits groups the three owner-scoped callback worker ceilings. A zero
+// field keeps that pool's GOMAXPROCS-derived default.
+type WorkerLimits struct {
+	Application uint32
+	Completion  uint32
+	OnClose     uint32
+}
+
+func (w WorkerLimits) apply(c *ownerConfig) {
+	if w.Application != 0 {
+		c.applicationWorkers = w.Application
+	}
+	if w.Completion != 0 {
+		c.completionWorkers = w.Completion
+	}
+	if w.OnClose != 0 {
+		c.onCloseWorkers = w.OnClose
+	}
+}
+
+// WithClientWorkers sets the Client's Application, Completion and OnClose
+// worker ceilings in one option. Zero fields keep their defaults; non-zero
+// fields obey the same ranges as the individual options.
+func WithClientWorkers(limits WorkerLimits) ClientOption {
+	return clientOwnerOption(limits.apply)
+}
+
+// WithServerWorkers is the Server counterpart of WithClientWorkers.
+func WithServerWorkers(limits WorkerLimits) ServerOption {
+	return serverOwnerOption(limits.apply)
+}
+
+func applyWorkerIdleGrace(grace time.Duration) func(*ownerConfig) {
+	return func(c *ownerConfig) {
+		c.applicationWorkerIdleGrace = grace
+		c.completionWorkerIdleGrace = grace
+		c.onCloseWorkerIdleGrace = grace
+	}
+}
+
+// WithClientWorkerIdleGrace sets the idle retirement grace of all three Client
+// worker pools. The valid range is 1ms..10m.
+func WithClientWorkerIdleGrace(grace time.Duration) ClientOption {
+	return clientOwnerOption(applyWorkerIdleGrace(grace))
+}
+
+// WithServerWorkerIdleGrace sets the idle retirement grace of all three Server
+// worker pools. The valid range is 1ms..10m.
+func WithServerWorkerIdleGrace(grace time.Duration) ServerOption {
+	return serverOwnerOption(applyWorkerIdleGrace(grace))
+}
