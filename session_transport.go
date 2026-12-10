@@ -43,10 +43,13 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		}
 	}()
 
+	reader := s.reader
 	var headerBytes [wire.HeaderSize]byte
-	if _, err := io.ReadFull(s.conn, headerBytes[:1]); err != nil {
+	first, err := reader.ReadByte()
+	if err != nil {
 		return inboundFrame{}, err
 	}
+	headerBytes[0] = first
 	firstByteAt := time.Now()
 
 	s.mu.Lock()
@@ -54,15 +57,23 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		(s.role == sessionRoleServer && s.state == SessionStateBinding &&
 			(s.bindResponseWriting || s.bindResponseSent))
 	s.mu.Unlock()
-	if frameAssemblyApplies {
-		// Keep the deadline anchored to the first byte, including the small
-		// Binding->Bound race after the server's Bind Response reaches the peer.
-		if err := s.conn.SetReadDeadline(firstByteAt.Add(s.config.frameAssemblyTimeout)); err != nil {
-			return inboundFrame{}, err
+	// The Frame Assembly deadline stays anchored to the first byte, including
+	// the small Binding->Bound race after the server's Bind Response reaches
+	// the peer. It is armed only when the rest of the Frame is not already
+	// buffered, so complete buffered Frames cost no deadline syscalls.
+	deadlineArmed := false
+	armDeadline := func(needed int) error {
+		if !frameAssemblyApplies || deadlineArmed || reader.Buffered() >= needed {
+			return nil
 		}
+		deadlineArmed = true
+		return s.conn.SetReadDeadline(firstByteAt.Add(s.config.frameAssemblyTimeout))
 	}
 
-	if _, err := io.ReadFull(s.conn, headerBytes[1:]); err != nil {
+	if err := armDeadline(wire.HeaderSize - 1); err != nil {
+		return inboundFrame{}, err
+	}
+	if _, err := io.ReadFull(reader, headerBytes[1:]); err != nil {
 		return inboundFrame{}, err
 	}
 	header, err := wire.ParseHeader(headerBytes[:])
@@ -126,18 +137,24 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 	}
 	s.mu.Unlock()
 
+	if err := armDeadline(bodyLength); err != nil {
+		return inboundFrame{}, err
+	}
 	var body []byte
 	if ignoreRequest || ignoreResponse || completionCapacityErr {
-		if err := drainFrameBody(s.conn, bodyLength); err != nil {
+		if bodyLength < 0 {
+			return inboundFrame{}, ErrProtocol
+		}
+		if _, err := reader.Discard(bodyLength); err != nil {
 			return inboundFrame{}, err
 		}
 	} else if bodyLength > 0 {
 		body = make([]byte, bodyLength)
-		if _, err := io.ReadFull(s.conn, body); err != nil {
+		if _, err := io.ReadFull(reader, body); err != nil {
 			return inboundFrame{}, err
 		}
 	}
-	if frameAssemblyApplies {
+	if deadlineArmed {
 		if err := s.conn.SetReadDeadline(time.Time{}); err != nil {
 			return inboundFrame{}, err
 		}
@@ -156,25 +173,6 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		ignoreResponse:        ignoreResponse,
 		completionCapacityErr: completionCapacityErr,
 	}, nil
-}
-
-func drainFrameBody(conn net.Conn, bodyLength int) error {
-	if bodyLength < 0 {
-		return ErrProtocol
-	}
-	var scratch [4 * 1024]byte
-	remaining := bodyLength
-	for remaining > 0 {
-		chunk := remaining
-		if chunk > len(scratch) {
-			chunk = len(scratch)
-		}
-		if _, err := io.ReadFull(conn, scratch[:chunk]); err != nil {
-			return err
-		}
-		remaining -= chunk
-	}
-	return nil
 }
 
 func (s *Session) noteActivityLocked() {

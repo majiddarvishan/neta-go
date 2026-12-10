@@ -1,6 +1,7 @@
 package neta
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -10,6 +11,10 @@ import (
 
 	"github.com/majiddarvishan/neta-go/internal/wire"
 )
+
+// readBufferSize is the fixed per-Session inbound buffer (REV-P02). Bodies
+// larger than the buffer are read directly into their owned allocation.
+const readBufferSize = 16 << 10
 
 type sessionRole uint8
 
@@ -117,6 +122,7 @@ type inboundFrame struct {
 type Session struct {
 	config     sessionConfig
 	conn       net.Conn
+	reader     *bufio.Reader // owned by the Reader goroutine
 	remoteAddr net.Addr
 	role       sessionRole
 	resources  *ownerResourceLedger
@@ -215,6 +221,7 @@ func newSessionWithResources(conn net.Conn, config sessionConfig, identity sessi
 	}
 	if conn != nil {
 		s.remoteAddr = conn.RemoteAddr()
+		s.reader = bufio.NewReaderSize(conn, readBufferSize)
 	}
 	if handlers.onClose != nil {
 		if resources.reserveOnCloseEvent() {
