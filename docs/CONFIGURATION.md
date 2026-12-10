@@ -66,6 +66,7 @@ are both given, the later option wins.
 | `WithServerPreBindHandshakeTimeout` | 30s | Positive absolute accept-to-Bind deadline |
 | `WithServerMaxBoundSessions` | 1024 | Must be positive; no separate upper hard maximum is imposed by the current validator |
 | `WithServerMaxPendingPreBindSessions` | 128 | Must be positive; no separate upper hard maximum is imposed by the current validator |
+| `WithServerMaxPendingPreBindSessionsPerIP` | 0 (disabled) | Optional cap on not-yet-Bound connections from one remote IP; must not exceed `WithServerMaxPendingPreBindSessions`. Over-limit connections are closed right after Accept. For Internet-facing Servers also consider a shorter `WithServerPreBindHandshakeTimeout` (for example 5–10s) |
 | `WithServerMaxAggregateQueuedApplicationBytes` | 256 MiB | Positive Server-wide queued Application byte budget |
 | `WithServerMaxAggregateQueuedApplicationFrames` | 65536 | 1..262144 aggregate queued Application frames |
 | `WithServerWorkers` | — | Sets non-zero fields of `WorkerLimits{Application, Completion, OnClose}` |

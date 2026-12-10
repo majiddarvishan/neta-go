@@ -233,6 +233,15 @@ func WithServerMaxPendingPreBindSessions(limit uint32) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.maxPendingPreBindSessions = limit }}
 }
 
+// WithServerMaxPendingPreBindSessionsPerIP caps the number of accepted,
+// not-yet-Bound connections from one remote IP address. The default is 0
+// (disabled); when set it must not exceed WithServerMaxPendingPreBindSessions.
+// Connections over the cap are closed immediately after Accept, so one host
+// cannot occupy every Pre-Bind slot.
+func WithServerMaxPendingPreBindSessionsPerIP(limit uint32) ServerOption {
+	return ServerOption{apply: func(c *serverConfig) { c.maxPendingPreBindPerIP = limit }}
+}
+
 // WithServerMaxAggregateQueuedApplicationBytes sets the Server-wide queued Application frame byte budget. The default is 256 MiB; the value must be positive.
 func WithServerMaxAggregateQueuedApplicationBytes(limit uint64) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.maxAggregateQueuedApplicationBytes = limit }}

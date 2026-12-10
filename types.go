@@ -147,6 +147,7 @@ type Server struct {
 	sessions       map[*Session]struct{}
 	preBind        map[*Session]struct{}
 	pendingSockets uint32
+	pendingPerIP   map[string]uint32 // only when a per-IP Pre-Bind limit is set
 	pendingIDs     map[string]*Session
 	boundIDs       map[string]*Session
 	sessionIDs     map[*Session]string

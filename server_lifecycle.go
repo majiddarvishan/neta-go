@@ -190,6 +190,22 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			_ = conn.Close()
 			continue
 		}
+		remoteIP := ""
+		if s.config.maxPendingPreBindPerIP != 0 {
+			remoteIP = addrIP(conn.RemoteAddr())
+			if s.pendingPerIP[remoteIP] >= s.config.maxPendingPreBindPerIP {
+				s.mu.Unlock()
+				_ = conn.Close()
+				if logger := s.config.owner.logger; logger != nil {
+					logger.Warn("neta: pre-bind per-IP limit reached; connection closed", "remote_ip", remoteIP)
+				}
+				continue
+			}
+			if s.pendingPerIP == nil {
+				s.pendingPerIP = make(map[string]uint32)
+			}
+			s.pendingPerIP[remoteIP]++
+		}
 		s.pendingSockets++
 		s.mu.Unlock()
 
@@ -212,7 +228,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 		)
 		if err != nil {
 			_ = conn.Close()
-			s.releasePendingSocket()
+			s.releasePendingSocket(remoteIP)
 			continue
 		}
 
@@ -221,7 +237,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			s.mu.Unlock()
 			session.onCloseCredit.release()
 			_ = conn.Close()
-			s.releasePendingSocket()
+			s.releasePendingSocket(remoteIP)
 			return
 		}
 		s.sessions[session] = struct{}{}
@@ -262,12 +278,48 @@ func retryableAcceptError(err error) bool {
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
-func (s *Server) releasePendingSocket() {
+func (s *Server) releasePendingSocket(remoteIP string) {
 	s.mu.Lock()
+	s.releasePendingSocketLocked(remoteIP)
+	s.mu.Unlock()
+}
+
+// releasePendingSocketLocked returns one global Pre-Bind slot and, when the
+// per-IP limit is enabled, the slot of remoteIP.
+func (s *Server) releasePendingSocketLocked(remoteIP string) {
 	if s.pendingSockets > 0 {
 		s.pendingSockets--
 	}
-	s.mu.Unlock()
+	if s.config.maxPendingPreBindPerIP == 0 {
+		return
+	}
+	if n := s.pendingPerIP[remoteIP]; n > 1 {
+		s.pendingPerIP[remoteIP] = n - 1
+	} else {
+		delete(s.pendingPerIP, remoteIP)
+	}
+}
+
+// preBindIP is the key used by the per-IP Pre-Bind limit for an admitted Session.
+func (s *Server) preBindIP(session *Session) string {
+	if s.config.maxPendingPreBindPerIP == 0 {
+		return ""
+	}
+	return addrIP(session.RemoteAddr())
+}
+
+func addrIP(addr net.Addr) string {
+	switch a := addr.(type) {
+	case *net.TCPAddr:
+		return a.IP.String()
+	case nil:
+		return ""
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return addr.String()
+	}
+	return host
 }
 
 // handleBind runs one bounded Pre-Bind admission flow per accepted Session.
@@ -346,9 +398,7 @@ func (s *Server) sessionBecameBound(session *Session) {
 	}
 	if _, exists := s.preBind[session]; exists {
 		delete(s.preBind, session)
-		if s.pendingSockets > 0 {
-			s.pendingSockets--
-		}
+		s.releasePendingSocketLocked(s.preBindIP(session))
 	}
 	s.mu.Unlock()
 	if logger := s.config.owner.logger; logger != nil {
@@ -365,9 +415,7 @@ func (s *Server) sessionDone(session *Session, cause error) {
 	delete(s.sessions, session)
 	if _, exists := s.preBind[session]; exists {
 		delete(s.preBind, session)
-		if s.pendingSockets > 0 {
-			s.pendingSockets--
-		}
+		s.releasePendingSocketLocked(s.preBindIP(session))
 	}
 	if s.pendingIDs[systemID] == session {
 		delete(s.pendingIDs, systemID)

@@ -132,6 +132,7 @@ type serverConfig struct {
 	preBindHandshakeTimeout             time.Duration
 	maxBoundSessions                    uint32
 	maxPendingPreBindSessions           uint32
+	maxPendingPreBindPerIP              uint32 // 0 disables the per-IP limit
 	maxAggregateQueuedApplicationBytes  uint64
 	maxAggregateQueuedApplicationFrames uint32
 	session                             sessionConfig
@@ -400,6 +401,9 @@ func validateServerConfig(c serverConfig) error {
 	}
 	if c.maxBoundSessions == 0 {
 		return newConfigError("max_bound_sessions", "0", "must be positive")
+	}
+	if c.maxPendingPreBindPerIP > c.maxPendingPreBindSessions {
+		return newConfigError("max_pending_prebind_sessions_per_ip", itoa(int(c.maxPendingPreBindPerIP)), "must not exceed max_pending_prebind_sessions")
 	}
 	if c.maxPendingPreBindSessions == 0 {
 		return newConfigError("max_pending_prebind_sessions", "0", "must be positive")
