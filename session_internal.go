@@ -634,13 +634,24 @@ func (s *Session) enqueueCallback(class callbackClass, task callbackTask) bool {
 // enqueueCallbackWithDispatchLock requires dispatchMu. It serializes callback
 // admission with Unbind and Forced Close state transitions.
 func (s *Session) enqueueCallbackWithDispatchLock(class callbackClass, task callbackTask) bool {
-	s.mu.Lock()
-	forcedClose := s.state >= SessionStateClosing && s.closeForced
-	s.mu.Unlock()
-	if forcedClose && class == callbackApplication {
-		task.cancel()
-		return false
+	// Forced Close rejects only Application callbacks, so only that class
+	// needs the state check (and the extra mu acquisition).
+	if class == callbackApplication {
+		s.mu.Lock()
+		forcedClose := s.state >= SessionStateClosing && s.closeForced
+		s.mu.Unlock()
+		if forcedClose {
+			task.cancel()
+			return false
+		}
 	}
+	return s.enqueueCallbackCheckedWithDispatchLock(class, task)
+}
+
+// enqueueCallbackCheckedWithDispatchLock requires dispatchMu and a caller that
+// has already excluded Forced Close for an Application task under that same
+// dispatchMu hold (beginClose cannot run in between).
+func (s *Session) enqueueCallbackCheckedWithDispatchLock(class callbackClass, task callbackTask) bool {
 	if s.dispatcher == nil {
 		task.cancel()
 		return false

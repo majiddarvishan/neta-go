@@ -371,36 +371,49 @@ func (p *callbackWorkerPool) nextCandidate(worker *callbackWorker) *callbackSess
 	return nil
 }
 
-// dispatchCandidate acquires Session.dispatchMu before the pool lock. A
-// Forced Close that acquires dispatchMu first drains the queued task and wins;
-// otherwise this function marks the task active before releasing dispatchMu.
+// dispatchCandidate acquires Session.dispatchMu before the pool lock for an
+// Application lane. A Forced Close that acquires dispatchMu first drains the
+// queued task and wins; otherwise this function marks the task active before
+// releasing dispatchMu. Completion and OnClose lanes skip dispatchMu.
 //
 // It returns the worker's next candidate when the callback ran: finishing the
 // callback and claiming the next ready lane share one pool lock acquisition
 // (REV-P05). A nil result means the worker should call nextCandidate.
 func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue, worker *callbackWorker) *callbackSessionQueue {
 	session := queue.session
-	session.dispatchMu.Lock()
+	// Only an Application start claim needs dispatchMu: Forced Close cancels
+	// unstarted Application callbacks only (Completion and OnClose are never
+	// cancelled), and pop/drain of a lane are already linearized by p.mu.
+	// Skipping dispatchMu for the other classes removes Completion delivery
+	// from that lock (REV-P09).
+	linearize := p.class == callbackApplication
+	if linearize {
+		session.dispatchMu.Lock()
+	}
 	p.mu.Lock()
 
 	queue.dispatching = false
 	if queue.queued() == 0 {
 		p.cleanupSessionQueueLocked(queue)
 		p.mu.Unlock()
-		session.dispatchMu.Unlock()
+		if linearize {
+			session.dispatchMu.Unlock()
+		}
 		return nil
 	}
 	if queue.active >= p.sessionConcurrency(session) {
 		p.makeReadyLocked(queue)
 		p.wakeOrGrowLocked()
 		p.mu.Unlock()
-		session.dispatchMu.Unlock()
+		if linearize {
+			session.dispatchMu.Unlock()
+		}
 		return nil
 	}
 
 	// An Application start claim is linearized against Closing by dispatchMu.
 	// The callback can begin physically after Close if its claim won.
-	if p.class == callbackApplication {
+	if linearize {
 		session.mu.Lock()
 		closing := session.state >= SessionStateClosing
 		session.mu.Unlock()
@@ -422,7 +435,9 @@ func (p *callbackWorkerPool) dispatchCandidate(queue *callbackSessionQueue, work
 	p.wakeOrGrowLocked()
 
 	p.mu.Unlock()
-	session.dispatchMu.Unlock()
+	if linearize {
+		session.dispatchMu.Unlock()
+	}
 
 	// The deferred finish only covers runtime.Goexit from user code; panics
 	// are recovered by invokeUserTask and take the normal path below.

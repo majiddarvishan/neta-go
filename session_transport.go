@@ -418,7 +418,9 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 			request:           Request{Sequence: frame.Header.Sequence, Payload: frame.Body},
 			applicationCharge: inbound.applicationCharge,
 		}
-		accepted := s.enqueueCallbackWithDispatchLock(callbackApplication, task)
+		// State was Bound under this dispatchMu hold, so Forced Close has
+		// not begun: skip the redundant re-check (REV-P09).
+		accepted := s.enqueueCallbackCheckedWithDispatchLock(callbackApplication, task)
 		s.dispatchMu.Unlock()
 		if !accepted {
 			s.beginClose(ErrCapacity, true)
