@@ -1810,3 +1810,15 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Scope authorized:** implementation on branch `feature/rev-improvements-2026-12-10`, one commit per task, including the items marked [OD]: REV-P03 supersedes the QA-004 "linear scan preserved" implementation choice (the QA-004 detection-latency contract itself is unchanged); additive Public API for v1.1.0 (REV-U01..U08, REV-P07); default/behavior hardening in REV-S02.
 
 **Boundaries kept:** wire format unchanged and V1/V2 byte-identical; existing Public API unchanged (additions only); no tag, release, Performance Gate, numeric baseline or SLA. Benchmark numbers are local advisory evidence only. Merge to protected `main` still requires a PR with green required checks and owner review.
+
+## 88. User-supplied logger through the `neta.Logger` interface (2026-12-11)
+
+**Owner instruction (2026-12-11):** before testing, let the user hand the library their own Logger (for example [fluxlog](https://github.com/majiddarvishan/fluxlog)); the library uses it when given, otherwise its default; add an example.
+
+**Decision:** new exported interface `Logger { Debug, Info, Warn, Error(msg string, args ...any) }` (slog method set). `WithClientLogger` / `WithServerLogger` take `Logger` instead of `*slog.Logger`. These options were added in REV-U07 on this branch and are **not in `v1.0.0`**, so no released API changes; every existing `*slog.Logger` call site still compiles. A nil interface or nil pointer is normalized to "no logger".
+
+**Default kept:** with no logger the library stays silent (unchanged REV-U07 default). Switching the default to e.g. `slog.Default()` would be a default/behavior change and needs a separate owner decision.
+
+**Related fix (REV-U07 logger, unreleased):** `Server.sessionDone` logged "session closed" after removing the Session from the registry, so `Server.Stop` could return before that log (observed: fluxlog `io: read/write on closed pipe` after the user closed the logger). The log is now emitted while the Session is still registered.
+
+**Example:** `examples/custom-logger` is a separate Go module (fluxlog → zerolog, lumberjack); the root module stays dependency-free. Wire format, defaults and other public API unchanged; no tag.

@@ -14,7 +14,8 @@ Benchmark figures below are local advisory measurements (WSL2, 4 vCPU), not an S
 - `SendRequestOwned` / `SendNoWaitOwned` — ownership-transfer sends without the payload copy.
 - `WithClientDialer` (`DialFunc`) and `WithServerListener` — TLS, Unix sockets and custom transports.
 - `WorkerLimits`, `WithClientWorkers` / `WithServerWorkers`, `WithClientWorkerIdleGrace` / `WithServerWorkerIdleGrace`.
-- `Session.Stats`, `Client.Stats`, `Server.Stats`; optional `WithClientLogger` / `WithServerLogger` (`*slog.Logger`).
+- `Session.Stats`, `Client.Stats`, `Server.Stats`; optional `WithClientLogger` / `WithServerLogger`.
+- `Logger` interface for user-supplied loggers (`*slog.Logger` works as is; other libraries via an adapter, see `examples/custom-logger` with fluxlog).
 - `Client.WaitCallbacks` / `Server.WaitCallbacks` — wait for user callbacks to drain after Stop.
 - `WithServerMaxPendingPreBindSessionsPerIP` — optional per-IP Pre-Bind limit (default disabled).
 - `StatusOK`, `StatusFailed`, `ErrNilHandler`.

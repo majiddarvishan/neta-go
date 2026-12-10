@@ -411,6 +411,14 @@ func (s *Server) sessionBecameBound(session *Session) {
 func (s *Server) sessionDone(session *Session, cause error) {
 	s.mu.Lock()
 	systemID := s.sessionIDs[session]
+	if logger := s.config.owner.logger; logger != nil {
+		// Log while the Session is still registered: Stop waits for every
+		// registered Session's Done, so no lifecycle log can be emitted after
+		// Stop returns (a user may close the logger right after Stop).
+		s.mu.Unlock()
+		logger.Info("neta: session closed", "system_id", systemID, "remote", addrString(session.RemoteAddr()), "cause", cause)
+		s.mu.Lock()
+	}
 	delete(s.sessionIDs, session)
 	delete(s.sessions, session)
 	if _, exists := s.preBind[session]; exists {
@@ -424,9 +432,6 @@ func (s *Server) sessionDone(session *Session, cause error) {
 		delete(s.boundIDs, systemID)
 	}
 	s.mu.Unlock()
-	if logger := s.config.owner.logger; logger != nil {
-		logger.Info("neta: session closed", "system_id", systemID, "remote", addrString(session.RemoteAddr()), "cause", cause)
-	}
 }
 
 func addrString(addr net.Addr) string {

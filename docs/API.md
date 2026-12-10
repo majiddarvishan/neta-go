@@ -92,10 +92,15 @@ func (s *Session) Diagnostics() SessionDiagnostics
 - `Client.Stats()` / `Server.Stats()` return the owner-wide resource usage (outstanding
   Request credits, retained bytes, queued Application bytes/frames on a Server) and one
   `WorkerPoolStats` per callback pool. `ServerStats` also counts Bound and pre-Bind Sessions.
-- `WithClientLogger` / `WithServerLogger` accept an optional `*slog.Logger`. When set, the
-  library logs connect/reconnect failures, Accept retries and failures, Bound, close cause
-  and recovered callback panics. The default is nil: nothing is logged. The logger runs on
-  library goroutines and must not block.
+- `WithClientLogger` / `WithServerLogger` accept an optional `neta.Logger`: any value with
+  `Debug`, `Info`, `Warn` and `Error(msg string, args ...any)` methods (alternating key/value
+  args). `*slog.Logger` satisfies it directly; other libraries (zap, zerolog, fluxlog, ...) plug
+  in through a small adapter — see [examples/custom-logger](../examples/custom-logger). When set,
+  the library logs connect/reconnect failures, Accept retries and failures, Bound, close cause
+  and recovered callback panics. The default is nil (a nil pointer counts as nil): nothing is
+  logged. The logger runs on library goroutines, possibly concurrently, and must not block.
+  Every Server "session closed" record is emitted before `Server.Stop` returns, so the logger
+  may be closed right after Stop.
 - `Session.Diagnostics()` keeps the detailed callback panic history.
 
 Stats are snapshots for dashboards and debugging; they take short internal locks, so poll them

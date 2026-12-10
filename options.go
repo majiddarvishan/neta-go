@@ -1,7 +1,6 @@
 package neta
 
 import (
-	"log/slog"
 	"net"
 	"time"
 )
@@ -463,16 +462,22 @@ func WithServerWorkerIdleGrace(grace time.Duration) ServerOption {
 }
 
 // WithClientLogger enables structured logging of connection lifecycle events
-// (connect failures, Bound, close cause, callback panics). The default is nil:
-// the library logs nothing. The logger is called on library goroutines and
-// must not block.
-func WithClientLogger(logger *slog.Logger) ClientOption {
+// (connect failures, Bound, close cause, callback panics) through logger.
+// Any Logger implementation is accepted: a *slog.Logger directly, or an
+// adapter around another logging library. The default is nil (also when a
+// nil pointer is passed): the library logs nothing. The logger is called on
+// library goroutines and must not block.
+func WithClientLogger(logger Logger) ClientOption {
+	logger = normalizeLogger(logger)
 	return clientOwnerOption(func(c *ownerConfig) { c.logger = logger })
 }
 
 // WithServerLogger enables structured logging of Server events (Accept
-// retries and failures, Bound, close cause, callback panics). The default is
-// nil. The logger is called on library goroutines and must not block.
-func WithServerLogger(logger *slog.Logger) ServerOption {
+// retries and failures, Bound, close cause, callback panics) through logger.
+// Any Logger implementation is accepted, as for WithClientLogger. The default
+// is nil: the library logs nothing. The logger is called on library
+// goroutines and must not block.
+func WithServerLogger(logger Logger) ServerOption {
+	logger = normalizeLogger(logger)
 	return serverOwnerOption(func(c *ownerConfig) { c.logger = logger })
 }

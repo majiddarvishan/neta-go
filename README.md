@@ -56,7 +56,7 @@ the synchronous `Request`:
 - `client.SendRequest(payload, completion)` — asynchronous Request with a Completion callback.
 - `client.SendNoWait(payload)` — one-way message; `SendRequestOwned` / `SendNoWaitOwned` skip the payload copy.
 - `server.Session(systemID)` / `server.Sessions()` — find connected peers.
-- `Stats()`, `WithClientLogger` / `WithServerLogger`, `WaitCallbacks(ctx)` — observability and shutdown.
+- `Stats()`, `WithClientLogger` / `WithServerLogger` (any `neta.Logger`: `*slog.Logger` or your own adapter), `WaitCallbacks(ctx)` — observability and shutdown.
 - `WithClientDialer` / `WithServerListener` — TLS or other transports.
 
 Most applications need only a handful of options; see [which options do I need?](docs/CONFIGURATION.md#which-options-do-i-need).
