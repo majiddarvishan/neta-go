@@ -98,6 +98,42 @@ func (s *Server) AcceptErr() error {
 	return s.acceptErr
 }
 
+// Session returns the Bound Session whose peer presented systemID, if any.
+// Use it to route Server-originated Requests without keeping a registry.
+func (s *Server) Session(systemID string) (*Session, bool) {
+	if s == nil {
+		return nil, false
+	}
+	s.mu.Lock()
+	session := s.boundIDs[systemID]
+	s.mu.Unlock()
+	if session == nil || session.State() != SessionStateBound {
+		return nil, false
+	}
+	return session, true
+}
+
+// Sessions returns a snapshot of the currently Bound Sessions in no
+// particular order. A Session may close at any time after the snapshot.
+func (s *Server) Sessions() []*Session {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	sessions := make([]*Session, 0, len(s.boundIDs))
+	for _, session := range s.boundIDs {
+		sessions = append(sessions, session)
+	}
+	s.mu.Unlock()
+	bound := sessions[:0]
+	for _, session := range sessions {
+		if session.State() == SessionStateBound {
+			bound = append(bound, session)
+		}
+	}
+	return bound
+}
+
 func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done chan<- struct{}) {
 	close(ready)
 	defer close(done)

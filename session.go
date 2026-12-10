@@ -36,6 +36,40 @@ func (s *Session) SendRequestOwned(payload []byte, completion CompletionHandler)
 	return s.sendRequest(payload, completion, true)
 }
 
+// Request sends payload and waits for its matching Response. It is a
+// synchronous convenience over SendRequest: payload is snapshotted, and a
+// peer status other than StatusOK is reported in Response.Status with a nil
+// error. Transport, timeout and capacity failures are returned as errors.
+//
+// If ctx ends first, Request returns ctx.Err() immediately; the underlying
+// Request still settles exactly once within the Session's RequestTimeout,
+// and its Response is discarded.
+func (s *Session) Request(ctx context.Context, payload []byte) (Response, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return Response{}, err
+	}
+	result := make(chan requestResult, 1)
+	if _, err := s.SendRequest(payload, func(response Response, err error) {
+		result <- requestResult{response: response, err: err}
+	}); err != nil {
+		return Response{}, err
+	}
+	select {
+	case r := <-result:
+		return r.response, r.err
+	case <-ctx.Done():
+		return Response{}, ctx.Err()
+	}
+}
+
+type requestResult struct {
+	response Response
+	err      error
+}
+
 // SendNoWait admits a one-way Stream Request without creating pending response
 // state or a Completion callback.
 func (s *Session) SendNoWait(payload []byte) (uint32, error) {

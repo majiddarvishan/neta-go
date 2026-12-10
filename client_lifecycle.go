@@ -20,6 +20,54 @@ func (c *Client) CurrentSession() (*Session, bool) {
 	return session, true
 }
 
+// boundSession resolves the current Bound Session for Client-level sends.
+func (c *Client) boundSession() (*Session, error) {
+	if c == nil {
+		return nil, ErrClosed
+	}
+	if session, ok := c.CurrentSession(); ok {
+		return session, nil
+	}
+	c.mu.Lock()
+	stopped := c.stopped
+	c.mu.Unlock()
+	if stopped {
+		return nil, ErrClosed
+	}
+	return nil, ErrNotBound
+}
+
+// SendRequest sends through the current Bound Session; see Session.SendRequest.
+// It returns ErrNotBound while disconnected or reconnecting and ErrClosed
+// after Stop. A Request is never retried on another Session generation.
+func (c *Client) SendRequest(payload []byte, completion CompletionHandler) (uint32, error) {
+	session, err := c.boundSession()
+	if err != nil {
+		return 0, err
+	}
+	return session.SendRequest(payload, completion)
+}
+
+// SendNoWait sends a one-way Request through the current Bound Session; see
+// Session.SendNoWait and Client.SendRequest for the disconnected behavior.
+func (c *Client) SendNoWait(payload []byte) (uint32, error) {
+	session, err := c.boundSession()
+	if err != nil {
+		return 0, err
+	}
+	return session.SendNoWait(payload)
+}
+
+// Request sends payload through the current Bound Session and waits for the
+// Response; see Session.Request and Client.SendRequest.
+func (c *Client) Request(ctx context.Context, payload []byte) (Response, error) {
+	session, err := c.boundSession()
+	if err != nil {
+		return Response{}, err
+	}
+	return session.Request(ctx, payload)
+}
+
 // Stop permanently stops the Client. It cancels an in-progress Connect and
 // reconnect supervisor, Gracefully Unbinds the current Bound Session, and
 // waits for internal Done publication rather than user callbacks.
