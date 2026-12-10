@@ -168,6 +168,7 @@ func (c *Client) connectAttempt(ctx context.Context) (retryable bool, err error)
 		onBoundInternal: func(session *Session) {
 			c.clientSessionBound(generation, session)
 		},
+		logger: c.config.owner.logger,
 		onDoneInternal: func(session *Session, cause error) {
 			c.clientSessionDone(generation, session, cause)
 		},
@@ -241,6 +242,9 @@ func (c *Client) clientSessionBound(generation uint64, session *Session) {
 	c.boundGeneration = generation
 	c.boundAt = time.Now()
 	c.mu.Unlock()
+	if logger := c.config.owner.logger; logger != nil {
+		logger.Info("neta: client bound", "address", c.config.address, "generation", generation)
+	}
 }
 
 func (c *Client) clientSessionDone(generation uint64, session *Session, cause error) {
@@ -254,6 +258,9 @@ func (c *Client) clientSessionDone(generation uint64, session *Session, cause er
 	}
 	retry := wasBound && !c.stopped && c.config.autoReconnect && retryableBoundSessionClose(cause)
 	c.mu.Unlock()
+	if logger := c.config.owner.logger; logger != nil && wasBound {
+		logger.Info("neta: client session closed", "address", c.config.address, "generation", generation, "cause", cause, "reconnect", retry)
+	}
 
 	// finishClose invokes this hook immediately before closing Session.Done.
 	// Keep the retiring generation visible internally until Done is published,
@@ -358,6 +365,9 @@ func (c *Client) reconnectLoop(ctx context.Context, done chan struct{}) {
 		if err == nil {
 			pendingRetry = false
 			continue
+		}
+		if logger := c.config.owner.logger; logger != nil {
+			logger.Warn("neta: reconnect attempt failed", "address", c.config.address, "error", err, "retryable", retryable)
 		}
 		if !retryable {
 			return

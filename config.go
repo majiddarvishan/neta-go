@@ -2,6 +2,7 @@ package neta
 
 import (
 	"fmt"
+	"log/slog"
 	"math"
 	"net"
 	"runtime"
@@ -91,6 +92,7 @@ type sessionConfig struct {
 }
 
 type ownerConfig struct {
+	logger                      *slog.Logger // optional; nil disables library logging
 	applicationWorkers          uint32
 	completionWorkers           uint32
 	onCloseWorkers              uint32

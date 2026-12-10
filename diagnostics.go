@@ -119,6 +119,9 @@ func (s *Session) recordCallbackPanic(callback string, recovered any) {
 	now := time.Now()
 	stack := string(debug.Stack())
 	valueType, valueText, truncated := safePanicText(recovered)
+	if logger := s.handlers.logger; logger != nil {
+		logger.Warn("neta: callback panic recovered", "callback", callback, "system_id", s.SystemID(), "value_type", valueType, "value", valueText)
+	}
 	record := PanicRecord{
 		Callback: callback, ValueType: valueType, ValueText: valueText,
 		ValueTruncated: truncated, Stack: stack, Time: now,

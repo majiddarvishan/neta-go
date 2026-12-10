@@ -1,6 +1,7 @@
 package neta
 
 import (
+	"log/slog"
 	"net"
 	"time"
 )
@@ -450,4 +451,19 @@ func WithClientWorkerIdleGrace(grace time.Duration) ClientOption {
 // worker pools. The valid range is 1ms..10m.
 func WithServerWorkerIdleGrace(grace time.Duration) ServerOption {
 	return serverOwnerOption(applyWorkerIdleGrace(grace))
+}
+
+// WithClientLogger enables structured logging of connection lifecycle events
+// (connect failures, Bound, close cause, callback panics). The default is nil:
+// the library logs nothing. The logger is called on library goroutines and
+// must not block.
+func WithClientLogger(logger *slog.Logger) ClientOption {
+	return clientOwnerOption(func(c *ownerConfig) { c.logger = logger })
+}
+
+// WithServerLogger enables structured logging of Server events (Accept
+// retries and failures, Bound, close cause, callback panics). The default is
+// nil. The logger is called on library goroutines and must not block.
+func WithServerLogger(logger *slog.Logger) ServerOption {
+	return serverOwnerOption(func(c *ownerConfig) { c.logger = logger })
 }

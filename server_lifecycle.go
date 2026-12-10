@@ -156,12 +156,18 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 				// Capped exponential backoff, as in net/http, so a sustained
 				// resource shortage (for example EMFILE) does not spin.
 				acceptBackoff = nextAcceptBackoff(acceptBackoff)
+				if logger := s.config.owner.logger; logger != nil {
+					logger.Warn("neta: accept failed; retrying", "error", err, "backoff", acceptBackoff)
+				}
 				timer := time.NewTimer(acceptBackoff)
 				<-timer.C
 				continue
 			}
 			// Even net.ErrClosed is unexpected if Stop did not close this
 			// listener. Publish the failure before AcceptDone is closed.
+			if logger := s.config.owner.logger; logger != nil {
+				logger.Error("neta: accept stopped", "error", err)
+			}
 			s.mu.Lock()
 			if !s.stopping && s.acceptErr == nil {
 				s.acceptErr = fmt.Errorf("neta: accept: %w", err)
@@ -193,6 +199,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			onClose:         s.config.onClose,
 			onBoundInternal: s.sessionBecameBound,
 			onDoneInternal:  s.sessionDone,
+			logger:          s.config.owner.logger,
 		}
 		session, err := newServerPreBindSessionUnstarted(
 			conn,
@@ -344,11 +351,14 @@ func (s *Server) sessionBecameBound(session *Session) {
 		}
 	}
 	s.mu.Unlock()
+	if logger := s.config.owner.logger; logger != nil {
+		logger.Info("neta: session bound", "system_id", systemID, "remote", addrString(session.RemoteAddr()))
+	}
 }
 
 // sessionDone removes only entries still owned by this exact Session pointer.
 // An old Session can never remove a newer Session using the same SystemID.
-func (s *Server) sessionDone(session *Session, _ error) {
+func (s *Server) sessionDone(session *Session, cause error) {
 	s.mu.Lock()
 	systemID := s.sessionIDs[session]
 	delete(s.sessionIDs, session)
@@ -366,6 +376,16 @@ func (s *Server) sessionDone(session *Session, _ error) {
 		delete(s.boundIDs, systemID)
 	}
 	s.mu.Unlock()
+	if logger := s.config.owner.logger; logger != nil {
+		logger.Info("neta: session closed", "system_id", systemID, "remote", addrString(session.RemoteAddr()), "cause", cause)
+	}
+}
+
+func addrString(addr net.Addr) string {
+	if addr == nil {
+		return ""
+	}
+	return addr.String()
 }
 
 // Stop is terminal and idempotent. It closes the listener before taking the

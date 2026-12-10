@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"log/slog"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -127,6 +128,7 @@ type sessionHandlers struct {
 	onClose         OnCloseHandler
 	onBoundInternal func(*Session)
 	onDoneInternal  func(*Session, error)
+	logger          *slog.Logger
 }
 
 type sessionIdentity struct {

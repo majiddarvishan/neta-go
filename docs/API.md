@@ -85,6 +85,22 @@ func (s *Session) Diagnostics() SessionDiagnostics
 - `State`, `ProtocolVersion`, `SystemID` and `RemoteAddr` expose Session state, selected wire version and peer identity/address.
 - `Diagnostics()` returns a typed `SessionDiagnostics` snapshot: `CallbackPanicDiagnostics` contains `First`, `Recent`, `OnClose`, `Dropped` and safe rendered `PanicRecord` values. It does not expose raw recovered graphs. The Recent text budget does not bound all heap memory.
 
+## Observability
+
+- `Session.Stats()` returns `SessionStats`: state, pending Requests and the inbound/outbound
+  Application queue depth (frames and bytes), read consistently under the Session lock.
+- `Client.Stats()` / `Server.Stats()` return the owner-wide resource usage (outstanding
+  Request credits, retained bytes, queued Application bytes/frames on a Server) and one
+  `WorkerPoolStats` per callback pool. `ServerStats` also counts Bound and pre-Bind Sessions.
+- `WithClientLogger` / `WithServerLogger` accept an optional `*slog.Logger`. When set, the
+  library logs connect/reconnect failures, Accept retries and failures, Bound, close cause
+  and recovered callback panics. The default is nil: nothing is logged. The logger runs on
+  library goroutines and must not block.
+- `Session.Diagnostics()` keeps the detailed callback panic history.
+
+Stats are snapshots for dashboards and debugging; they take short internal locks, so poll them
+at human time scales (for example once per second), not per message.
+
 ## Public data and callback types
 
 - `BindType`: `BindTypeUniDirectional` or `BindTypeBiDirectional`. A uni-directional Client is requester-only: it sends Stream Requests, ignores incoming peer Requests and rejects `SendResponse` with `ErrProtocol`.
