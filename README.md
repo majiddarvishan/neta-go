@@ -15,45 +15,62 @@ It provides Client, Server and Session APIs without requiring applications to ma
 - Configurable idle-only Enquire Link and operation deadlines.
 - Immutable, Session-scoped V1/V2 wire selection; **V2 is the default**.
 
-## Install the official v1.0.0
-
-The owner-authorized official Go module version is `v1.0.0`:
+## Install
 
 ```bash
 go get github.com/majiddarvishan/neta-go@v1.0.0
 ```
 
-This version has the **same runtime Go and wire protocol code** as the prior `v1.0.0-rc.1` tag. It retains the V2 default, V1 compatibility, `WithClientOnRequestHandler` and 14 examples. **Full Phase Q performance, retained-memory and heavy stress qualification are still pending**, and no absolute throughput/latency/memory SLA is claimed. See [official release notes](docs/RELEASE_V1.0.0_NOTES.md) and [Phase Q plan](.codex/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md).
-
-## Pin the integration release candidate
-
-For parallel use in another Go application, pin the **pre-qualification release candidate** after GitHub has published the exact `v1.0.0-rc.1` tag:
-
-```bash
-go get github.com/majiddarvishan/neta-go@v1.0.0-rc.1
-```
-
-Go module: `github.com/majiddarvishan/neta-go`. This version retains the existing V1/V2 Session behavior (**V2 default**), `WithClientOnRequestHandler` and the generic peer-router examples. This RC has passed required correctness/wire CI at release, but **full performance/retained-memory qualification is pending**; it is **not** the final `v1.0.0` GA release. Do not silently upgrade a pinned integration; review future tags deliberately.
-
-See [RC owner approval](.codex/PRERELEASE_TAG_APPROVAL_2026-11-20.md), [release readiness](docs/RELEASE_READINESS.md) and [parallel Phase Q test plan](.codex/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md).
+Requires Go **1.23+**; no third-party dependencies. `v1.0.0` is the official release; full Phase Q
+performance and retained-memory qualification is still pending and no throughput/latency/memory
+SLA is claimed ([release notes](docs/RELEASE_V1.0.0_NOTES.md)). Earlier integrations pinned
+`v1.0.0-rc.1`, which has the same runtime and wire code.
 
 ## Quick start
 
-Requires Go **1.23+**. CI currently verifies Linux/amd64 on Ubuntu 24.04.
+```go
+server, _ := neta.NewServer(
+	neta.WithServerListenAddress("127.0.0.1:2775"),
+	neta.WithServerOnRequestHandler(func(s *neta.Session, req neta.Request) {
+		_ = s.SendResponse(req.Sequence, append([]byte("echo: "), req.Payload...), neta.StatusOK)
+	}),
+)
+_ = server.Start()
+defer server.Stop(context.Background())
 
-Start the Server:
+client, _ := neta.NewClient(
+	neta.WithClientAddress("127.0.0.1:2775"),
+	neta.WithClientSystemID("quick-start"),
+)
+defer client.Stop(context.Background())
+
+ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+defer cancel()
+_ = client.Connect(ctx)
+resp, err := client.Request(ctx, []byte("hello")) // resp.Payload == "echo: hello"
+```
+
+The full, tested version is [example_quickstart_test.go](example_quickstart_test.go). Beyond
+the synchronous `Request`:
+
+- `client.SendRequest(payload, completion)` — asynchronous Request with a Completion callback.
+- `client.SendNoWait(payload)` — one-way message; `SendRequestOwned` / `SendNoWaitOwned` skip the payload copy.
+- `server.Session(systemID)` / `server.Sessions()` — find connected peers.
+- `Stats()`, `WithClientLogger` / `WithServerLogger`, `WaitCallbacks(ctx)` — observability and shutdown.
+- `WithClientDialer` / `WithServerListener` — TLS or other transports.
+
+Most applications need only a handful of options; see [which options do I need?](docs/CONFIGURATION.md#which-options-do-i-need).
+
+> `Request`, the Client send methods, Session lookup, `Stats`, loggers, grouped worker options,
+> pluggable transports and `WaitCallbacks` are new on `main` and not yet in a tagged
+> release; with `v1.0.0` use `Session.SendRequest` via `client.CurrentSession()`.
+
+Runnable programs:
 
 ```bash
 go run ./examples/server -listen 127.0.0.1:2775
-```
-
-Then start the Client in another terminal:
-
-```bash
 go run ./examples/client -addr 127.0.0.1:2775 -system-id neta-example-client
 ```
-
-The Client sends a Request, receives an asynchronous Completion and submits a one-way event. Both examples support graceful shutdown with Ctrl-C. The sample BindValidator is intentionally minimal; a production application must provide its own identity policy.
 
 ## Session protocol versions
 
@@ -110,6 +127,6 @@ Generated logs and profiles live in ignored `artifacts/` directories.
 
 ## Status and license
 
-The library is under active development; `v1.0.0` is **not** tagged or published. Until a release exists, consumers can use `go get github.com/majiddarvishan/neta-go@main`; pin an exact commit for reproducible builds.
+`v1.0.0` is the current release; Phase Q qualification is in progress ([status](docs/README.md)).
 
 Licensed under [Apache-2.0](LICENSE), Copyright 2026 Majid Darvishan. Commercial and proprietary use is permitted subject to the license conditions.
