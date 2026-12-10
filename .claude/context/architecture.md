@@ -1,0 +1,62 @@
+# neta-go architecture (summary as of 2026-12-10, main `d81608f`)
+
+## Layout
+
+```
+*.go (root, package neta)   public API + engine (single package; internals unexported)
+internal/wire/              frame/PDU codec, sequence generator, V1/V2 Bind, fuzz targets
+examples/ (14 commands)     client, server, *-config, *-concurrency, *-reconnect, *-v1,
+                            *-bind-validator, *-diagnostics, *-peer-router; examples/config/*.json
+test/interop/               neta_cpp_peer.cpp — live C++ peer for interop CI
+testdata/neta-cpp-1.5.0/    pinned C++ golden fixture (golden.cpp / golden.txt) + source snapshot
+scripts/                    ci-check.sh, performance.sh, example-smoke.sh, phase-q-*.sh,
+                            qa005_*.py (+ test_qa005_*.py) — Phase Q evidence tooling
+docs/                       API, CONFIGURATION, LIFECYCLE, PROTOCOL, PERFORMANCE_QUALIFICATION,
+                            RELEASE_READINESS, RELEASE_V1.0.0_NOTES, SUPPORT, performance-baselines/
+.github/workflows/          go.yml, neta-cpp-wire-compat.yml, wire-fuzz.yml, performance.yml,
+                            phase-q-*.yml, qa-final-validation.yml, publish-*.yml, cleanup-*.yml
+.codex/                     engineering record: designs, decisions, tasks, handoff, evidence
+```
+
+## Root package files
+
+| File | Responsibility |
+|---|---|
+| `doc.go` | package contract (admission ≠ delivery, payload ownership, callback model) |
+| `client.go`, `client_connect.go`, `client_lifecycle.go` | `NewClient`, `Connect` (dial + Bind), reconnect supervisor (full-jitter backoff, no replay), `CurrentSession`, `Stop` |
+| `server.go`, `server_lifecycle.go` | `NewServer`, `Start`/accept loop, pre-Bind admission, BindValidator slots, SystemID uniqueness maps, `Stop` |
+| `session.go` | public Session API: `SendRequest`, `SendNoWait`, `SendResponse`, `Unbind`, `Close`, `Done`, `Err`, `ProtocolVersion` |
+| `session_internal.go`, `session_transport.go`, `session_control.go` | Reader/Writer loops, control loop (deadlines, Enquire Link, Unbind, request timeouts), teardown |
+| `worker_scheduler.go` | owner-scoped Application / Completion / OnClose worker pools; fair round-robin between Sessions; idle retirement |
+| `resource_ledger.go`, `resource_charges.go` | Session + owner budgets (queued bytes/frames, retained bytes, request credits, OnClose event credits) |
+| `config.go`, `options.go` | immutable config, defaults, hard maxima, validation; `With...` functional options |
+| `types.go`, `state.go`, `errors.go`, `diagnostics.go` | public types, `SessionState`, `ConfigError`/`OperationError` + sentinels, callback-panic diagnostics |
+
+## Runtime model (key contracts)
+
+- `SendRequest`/`SendNoWait` success = **local queue admission only**, not peer delivery.
+  `SendRequest` always settles exactly once via `CompletionHandler` (response, timeout, close).
+- Outgoing payloads are copied at admission; incoming payloads are owned by the application.
+- User callbacks never run inline on Reader/Writer; three class-isolated bounded pools
+  (Application, Completion, OnClose). Per-Session callback concurrency default 1 (ordered).
+- Admission is nonblocking; over-budget → error, never unbounded buffering.
+- `Stop` is terminal and idempotent; `Session.Done` = internal teardown, not user-callback drain.
+- Client reconnect is optional (`WithAutoReconnect`) and never replays messages.
+- Bind handshake is **not authentication**; servers can supply `WithBindValidator`.
+
+## Wire protocol (docs/PROTOCOL.md)
+
+10-byte big-endian header: Length(4, total incl. header) | Command(1) | Status(1, 0x00 ok/0xFF fail) |
+Sequence(4, nonzero). Max frame 1 MiB. Commands: Bind 0x01/0x81, Stream 0x02/0x82,
+Unbind 0x03/0x83, Enquire Link 0x04/0x84. Bind body = BindType(0 uni, 1 bi) + SystemID;
+**V1** adds trailing NUL, SystemID ≤ 19 bytes; **V2 (default)** no NUL, ≤ 20 bytes.
+Version fixed per Session; default V2 server accepts V1 or V2 Bind; no negotiation/fallback.
+
+## Selected defaults (config.go)
+
+Timeouts: request/frame-assembly/connect/bind/pre-bind/write 30s, unbind 10s, Enquire Link idle 30s
+(0 disables) + response 10s, worker idle grace 30s. Session: 4 MiB queued in/out, 256 frames,
+128 outstanding requests, 16 MiB retained app/completion bytes. Owner: workers = 4×/2×/1× GOMAXPROCS
+(app/completion/onclose; min 4/2/2; capped at 128/64/32 for ≥32 procs), 32768 requests,
+512 MiB app / 256 MiB completion retained bytes. Server: 1024 bound sessions, 128 pending pre-bind,
+256 MiB / 65536 aggregate queued frames.
