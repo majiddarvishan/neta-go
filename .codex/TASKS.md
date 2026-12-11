@@ -133,8 +133,8 @@ This file is the **single canonical implementation task tracker** for `neta-go`.
 
 ### Release v1.1.0 — owner-authorized 2026-12-11 (DECISION_LOG §92)
 - [x] **REL-110-01 — Version bump:** `VERSION` → `v1.1.0`; CHANGELOG `v1.1.0` (and missing `v1.0.1`) sections; README/STATUS; `docs/RELEASE_V1.1.0_NOTES.md`.
-- [ ] **REL-110-02 — PR and squash merge** of `feature/rev-improvements-2026-12-10` into `main` after required checks pass.
-- [ ] **REL-110-03 — Annotated tag `v1.1.0`** on the squash-merge commit after post-merge required checks pass; verify tag object and commit.
+- [x] **REL-110-02 — PR and squash merge** of `feature/rev-improvements-2026-12-10` into `main` after required checks pass. Evidence: PR #61 (https://github.com/majiddarvishan/neta-go/pull/61), required `Go` and C++ wire checks PASS on the PR; squash commit `0557da96dac34c6036eaccbe13e08284f924c358`; tree identical to branch HEAD `1c38240`; 7 MB binary from branch history not in `main`. Advisory `Static analysis` FAILED (staticcheck 2025.1.1 cannot read Go 1.27 export data; tool mismatch, not a code finding).
+- [x] **REL-110-03 — Annotated tag `v1.1.0`** on the squash-merge commit after post-merge required checks pass; verify tag object and commit. Evidence: post-merge runs on `0557da9`: Go 48687677077 success, neta-cpp Wire Compatibility 48687676974 success, Phase Q Q-COR-02 48687676728 success (Static analysis 48687677033 failure, advisory tool mismatch). Tag object `2ad7f8c025a5ffb80cb816945a0935505f64a2ab` (`git cat-file -t` = `tag`) → commit `0557da96dac34c6036eaccbe13e08284f924c358`, confirmed on origin via `git ls-remote`.
 
 ### Architecture / Performance / Usability review backlog — 2026-12-10 (PROPOSED, NOT AUTHORIZED)
 
