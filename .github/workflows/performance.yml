@@ -7,7 +7,7 @@ on:
       - 'benchmark_test.go'
       - 'interoperability_benchmark_test.go'
       - 'Makefile'
-      - 'scripts/performance.sh'
+      - 'scripts/ci/performance.sh'
       - '.github/workflows/performance.yml'
       - 'go.mod'
   workflow_dispatch:

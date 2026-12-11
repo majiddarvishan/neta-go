@@ -23,7 +23,7 @@ Use this directory for the **current public contracts** and release/qualificatio
 ## Engineering records (dated snapshots)
 
 - [Task tracker](../.codex/TASKS.md)
-- [Development closeout (historical feature-branch snapshot)](../.codex/NETA_GO_DEV_READY_FOR_QUALIFICATION_2026-11-19.md)
+- [Development closeout (historical feature-branch snapshot)](../.codex/archive/release-v1.0/NETA_GO_DEV_READY_FOR_QUALIFICATION_2026-11-19.md)
 - [Decisions and handoff history](../.codex/README.md)
 
 Older documents may say “feature-only,” “not merged,” or “PR not authorized” because those were correct **when written**. Do not treat those dated restrictions as an up-to-date post-merge release status; likewise, a merge does **not** authorize benchmarks, gate activation, tags or releases.

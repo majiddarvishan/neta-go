@@ -6,14 +6,14 @@ on:
   push:
     branches: [qual/mem004-retired-callback-guard-2026-11-22, qual/phase-q-software-harnesses-2026-11-22]
     paths:
-      - 'scripts/qa005_owned_buffers_overlay.py'
-      - 'scripts/test_qa005_owned_buffers_overlay.py'
+      - 'scripts/phaseq/qa005_owned_buffers_overlay.py'
+      - 'scripts/phaseq/test_qa005_owned_buffers_overlay.py'
       - '.github/workflows/phase-q-mem004-synthetic.yml'
   pull_request:
     branches: [main]
     paths:
-      - 'scripts/qa005_owned_buffers_overlay.py'
-      - 'scripts/test_qa005_owned_buffers_overlay.py'
+      - 'scripts/phaseq/qa005_owned_buffers_overlay.py'
+      - 'scripts/phaseq/test_qa005_owned_buffers_overlay.py'
       - '.github/workflows/phase-q-mem004-synthetic.yml'
 
 permissions:
@@ -40,14 +40,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -B -m unittest -v scripts/test_qa005_owned_buffers_overlay.py
+          python3 -B -m unittest -v scripts/phaseq/test_qa005_owned_buffers_overlay.py
 
       - name: Generate V20 read-only overlay outside checkout
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/qa005-v20-artifacts"
-          python3 -B scripts/qa005_owned_buffers_overlay.py \
+          python3 -B scripts/phaseq/qa005_owned_buffers_overlay.py \
             --source "$GITHUB_WORKSPACE" \
             --output "$RUNNER_TEMP/qa005-v20-overlay" \
             > "$RUNNER_TEMP/qa005-v20-artifacts/prepare.json"

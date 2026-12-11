@@ -5,15 +5,15 @@ on:
     branches: [main]
     paths:
       - 'internal/wire/wire_fuzz_test.go'
-      - 'scripts/phase-q-cor03-seed-check.sh'
-      - 'scripts/phase-q-cor03-fuzz-campaign.sh'
+      - 'scripts/phaseq/phase-q-cor03-seed-check.sh'
+      - 'scripts/phaseq/phase-q-cor03-fuzz-campaign.sh'
       - '.github/workflows/phase-q-cor03-seeds.yml'
   push:
     branches: [main, qual/q-cor03-seed-replay-2026-11-22, qual/phase-q-software-harnesses-2026-11-22]
     paths:
       - 'internal/wire/wire_fuzz_test.go'
-      - 'scripts/phase-q-cor03-seed-check.sh'
-      - 'scripts/phase-q-cor03-fuzz-campaign.sh'
+      - 'scripts/phaseq/phase-q-cor03-seed-check.sh'
+      - 'scripts/phaseq/phase-q-cor03-fuzz-campaign.sh'
       - '.github/workflows/phase-q-cor03-seeds.yml'
   workflow_dispatch:
     inputs:
@@ -42,14 +42,14 @@ jobs:
           cache: true
 
       - name: Replay deterministic embedded seeds
-        run: bash scripts/phase-q-cor03-seed-check.sh "$RUNNER_TEMP/qcor03-seed-evidence"
+        run: bash scripts/phaseq/phase-q-cor03-seed-check.sh "$RUNNER_TEMP/qcor03-seed-evidence"
 
       - name: Run bounded parser fuzz campaign
         env:
           FUZZTIME: ${{ github.event.inputs.fuzztime || '1s' }}
           FUZZ_PARALLEL: '2'
           FUZZ_TARGET_TIMEOUT: '10m'
-        run: bash scripts/phase-q-cor03-fuzz-campaign.sh "$RUNNER_TEMP/qcor03-fuzz-evidence"
+        run: bash scripts/phaseq/phase-q-cor03-fuzz-campaign.sh "$RUNNER_TEMP/qcor03-fuzz-evidence"
 
       - name: Upload fuzz campaign evidence
         if: always()

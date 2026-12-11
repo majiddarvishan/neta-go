@@ -46,7 +46,7 @@ Owner authorized all 24 REV items (DECISION_LOG §87). Branch `feature/rev-impro
 (one commit per item, pushed). 19 DONE, 4 PARTIAL (P05 pool sharding deferred; S02 default
 unchanged; Q04 Phase Q file names kept; D01 no archiving), P06 evaluated/not adopted (owner decision).
 Additive API only, no wire/default change. Merge with **squash** (a test binary is in branch history).
-Review: `.codex/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md`; status: `STATUS.md`.
+Review: `.codex/archive/rev-2026-12/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md`; status: `STATUS.md`.
 
 ## Pending housekeeping noted in HANDOFF
 - Branch cleanup after preserving unique docs (Q-COR-03 seed-replay note is now on main).

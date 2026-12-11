@@ -5,27 +5,27 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, closed]
     paths:
-      - 'scripts/qa005_ord_evidence.py'
-      - 'scripts/qa005_ord_json.py'
-      - 'scripts/test_qa005_ord_json.py'
-      - 'scripts/qa005_ord_drift.py'
-      - 'scripts/qa005_ord_time_uncertainty.py'
-      - 'scripts/qa005_ord_telemetry_verify.py'
-      - 'scripts/qa005_ord_time_interval_bound.py'
-      - 'scripts/test_qa005_ord_time_interval_bound.py'
-      - 'scripts/test_qa005_ord_telemetry_verify.py'
-      - '.codex/NETA_GO_ORD_TELEMETRY_FAIL_CLOSED_PREP_2026-11-21.md'
-      - '.codex/NETA_GO_ORD_TIME_INTERVAL_ENCLOSURE_2026-11-21.md'
-      - '.codex/NETA_GO_ORD_OBSERVER_OVERHEAD_ANALYSIS_2026-11-21.md'
-      - '.codex/NETA_GO_ORD_SAMPLING_CADENCE_2026-11-21.md'
-      - 'scripts/test_qa005_ord_time_uncertainty.py'
-      - 'scripts/test_qa005_ord_drift.py'
-      - 'scripts/qa005_ord_stream_capture.py'
-      - 'scripts/qa005_ord_stream_verify.py'
-      - 'scripts/test_qa005_ord_stream_capture.py'
-      - 'scripts/test_qa005_ord_stream_verify.py'
-      - 'scripts/qa005_qualify.sh'
-      - 'scripts/test_qa005_ord_evidence.py'
+      - 'scripts/phaseq/qa005_ord_evidence.py'
+      - 'scripts/phaseq/qa005_ord_json.py'
+      - 'scripts/phaseq/test_qa005_ord_json.py'
+      - 'scripts/phaseq/qa005_ord_drift.py'
+      - 'scripts/phaseq/qa005_ord_time_uncertainty.py'
+      - 'scripts/phaseq/qa005_ord_telemetry_verify.py'
+      - 'scripts/phaseq/qa005_ord_time_interval_bound.py'
+      - 'scripts/phaseq/test_qa005_ord_time_interval_bound.py'
+      - 'scripts/phaseq/test_qa005_ord_telemetry_verify.py'
+      - '.codex/archive/phase-q/NETA_GO_ORD_TELEMETRY_FAIL_CLOSED_PREP_2026-11-21.md'
+      - '.codex/archive/phase-q/NETA_GO_ORD_TIME_INTERVAL_ENCLOSURE_2026-11-21.md'
+      - '.codex/archive/phase-q/NETA_GO_ORD_OBSERVER_OVERHEAD_ANALYSIS_2026-11-21.md'
+      - '.codex/archive/phase-q/NETA_GO_ORD_SAMPLING_CADENCE_2026-11-21.md'
+      - 'scripts/phaseq/test_qa005_ord_time_uncertainty.py'
+      - 'scripts/phaseq/test_qa005_ord_drift.py'
+      - 'scripts/phaseq/qa005_ord_stream_capture.py'
+      - 'scripts/phaseq/qa005_ord_stream_verify.py'
+      - 'scripts/phaseq/test_qa005_ord_stream_capture.py'
+      - 'scripts/phaseq/test_qa005_ord_stream_verify.py'
+      - 'scripts/phaseq/qa005_qualify.sh'
+      - 'scripts/phaseq/test_qa005_ord_evidence.py'
       - '.github/workflows/phase-q-ord-evid.yml'
   workflow_dispatch:
 
@@ -48,16 +48,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bash -n scripts/qa005_qualify.sh
-          python3 -B -m unittest discover -s scripts -p 'test_qa005_ord_*.py' -v
-          python3 -B -m py_compile scripts/qa005_ord_json.py scripts/qa005_ord_evidence.py scripts/qa005_ord_drift.py scripts/qa005_ord_time_uncertainty.py scripts/qa005_ord_telemetry_verify.py scripts/qa005_ord_time_interval_bound.py scripts/qa005_ord_stream_capture.py scripts/qa005_ord_stream_verify.py
+          bash -n scripts/phaseq/qa005_qualify.sh
+          python3 -B -m unittest discover -s scripts/phaseq -p 'test_qa005_ord_*.py' -v
+          python3 -B -m py_compile scripts/phaseq/qa005_ord_json.py scripts/phaseq/qa005_ord_evidence.py scripts/phaseq/qa005_ord_drift.py scripts/phaseq/qa005_ord_time_uncertainty.py scripts/phaseq/qa005_ord_telemetry_verify.py scripts/phaseq/qa005_ord_time_interval_bound.py scripts/phaseq/qa005_ord_stream_capture.py scripts/phaseq/qa005_ord_stream_verify.py
       - name: Assert unchanged default benchmark invocation and opt-in only
         shell: bash
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          text = Path("scripts/qa005_qualify.sh").read_text()
+          text = Path("scripts/phaseq/qa005_qualify.sh").read_text()
           assert 'ORD_EVID="${NETA_QA005_ORD_EVID:-0}"' in text
           assert 'if [[ "$ORD_EVID" == 1 ]]; then' in text
           assert 'python3 -B "$SCRIPT_DIR/qa005_ord_evidence.py"' in text
@@ -65,7 +65,9 @@ jobs:
           assert 'python3 -B "$SCRIPT_DIR/qa005_ord_stream_capture.py"' in text
           assert '(cd "$source_dir" && go test -run' in text
           assert '-benchtime="$BENCHTIME" -count=1 -benchmem -cpu=4 -timeout=45m' in text
-          assert 'python3 "$CANDIDATE/scripts/qa005_compare.py"' in text
+          assert 'COMPARATOR="$CANDIDATE/scripts/phaseq/qa005_compare.py"' in text
+          assert 'COMPARATOR="$CANDIDATE/scripts/qa005_compare.py"' in text
+          assert 'python3 "$COMPARATOR"' in text
           print("PASS: default comparator and command preserved; opt-in telemetry only")
           PY
       - name: Declare qualification boundary

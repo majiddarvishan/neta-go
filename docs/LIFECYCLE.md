@@ -121,7 +121,7 @@ Use `errors.As` for `*ConfigError` to inspect `Field()`, `Value()` and `Constrai
 
 ## Callback panic and closure — merged implementation
 
-The final owner-approved QA-007 design is documented in [QA-004 / QA-005 / QA-007 approved contracts](../.codex/NETA_GO_QA_004_005_007_APPROVED_CONTRACTS_2026-11-18.md), including QA-007.14–30 and explicit supersessions of Forced Close/OnClose legacy policies.
+The final owner-approved QA-007 design is documented in [QA-004 / QA-005 / QA-007 approved contracts](../.codex/archive/phase-q/NETA_GO_QA_004_005_007_APPROVED_CONTRACTS_2026-11-18.md), including QA-007.14–30 and explicit supersessions of Forced Close/OnClose legacy policies.
 
 **The implementation is in `main`; its behavior was checked by earlier feature-branch correctness and race tests:**
 

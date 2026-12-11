@@ -6,14 +6,14 @@ on:
     paths:
       - 'phase_q_cor02_test.go'
       - '*_test.go'
-      - 'scripts/phase-q-cor02-light.sh'
+      - 'scripts/phaseq/phase-q-cor02-light.sh'
       - '.github/workflows/phase-q-cor02.yml'
   push:
     branches: [main]
     paths:
       - 'phase_q_cor02_test.go'
       - '*_test.go'
-      - 'scripts/phase-q-cor02-light.sh'
+      - 'scripts/phaseq/phase-q-cor02-light.sh'
       - '.github/workflows/phase-q-cor02.yml'
   workflow_dispatch:
 
@@ -36,7 +36,7 @@ jobs:
           cache: true
 
       - name: Run deterministic bounded harness
-        run: bash scripts/phase-q-cor02-light.sh "$RUNNER_TEMP/qcor02-evidence"
+        run: bash scripts/phaseq/phase-q-cor02-light.sh "$RUNNER_TEMP/qcor02-evidence"
 
       - name: Upload Q-COR-02 evidence
         if: always()

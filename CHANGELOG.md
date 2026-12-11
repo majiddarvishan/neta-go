@@ -6,7 +6,7 @@ Notable neta-go changes are recorded here.
 
 REV improvement backlog (owner decisions §87–§92). Additive API only; wire format and defaults unchanged.
 Benchmark figures are advisory measurements, not an SLA or baseline. Release notes:
-[docs/RELEASE_V1.1.0_NOTES.md](docs/RELEASE_V1.1.0_NOTES.md).
+[docs/releases/RELEASE_V1.1.0_NOTES.md](docs/releases/RELEASE_V1.1.0_NOTES.md).
 
 ### Added
 - `Session.Request(ctx, payload)` and `Client.Request` — synchronous Request/Response.
@@ -51,7 +51,7 @@ Phase Q software-only harnesses and documentation; runtime and wire code identic
 
 **Owner-approved official version** of the same runtime Go/wire source as `v1.0.0-rc.1`. Version and release documentation updated; no Go API, protocol, benchmark harness or test code changes. Features include callback-based Client/Server, bounded queues/resources, bidirectional Request handlers, Session V1/V2 (default V2) and 14 runnable examples.
 
-**Qualification disclosure:** required Go and C++ CI gates passing on the official exact source SHA is a publishing prerequisite, **not** acceptance of Q-ENV-01, Q-COR-01/02/03/04, QA-004/005 or MEM-004/005/006. Retained-attributed memory, absolute performance SLA and numeric baseline are not approved; mandatory Performance Gate stays DISABLED. See [official release notes](docs/RELEASE_V1.0.0_NOTES.md) and [parallel Phase Q plan](.codex/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md).
+**Qualification disclosure:** required Go and C++ CI gates passing on the official exact source SHA is a publishing prerequisite, **not** acceptance of Q-ENV-01, Q-COR-01/02/03/04, QA-004/005 or MEM-004/005/006. Retained-attributed memory, absolute performance SLA and numeric baseline are not approved; mandatory Performance Gate stays DISABLED. See [official release notes](docs/releases/RELEASE_V1.0.0_NOTES.md) and [parallel Phase Q plan](.codex/archive/phase-q/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md).
 
 ## v1.0.0-rc.1 — 2026-11-20 (integration release candidate)
 
@@ -74,4 +74,4 @@ Phase Q software-only harnesses and documentation; runtime and wire code identic
 ### Release status
 - **Published and independently verified** annotated Git tag `v1.0.0-rc.1`: tag-object `1e07c00f97b6243f932aba91c544f81b73e6fc9d` resolves to exact merge source commit `0bd50760a9200194f9ae0088d26751d0f6ee00c7`, with postmerge Go/C++ and tag-workflow SUCCESS ([decision/evidence](.codex/DECISION_LOG.md), §84; [tag source](https://github.com/majiddarvishan/neta-go/tree/v1.0.0-rc.1)).
 - No **final** `v1.0.0` tag or GitHub Release is approved or created by this RC decision.
-- Q-ENV-01, QA-004/005, MEM-004/005/006 and exact-SHA final qualification remain OPEN; Performance Gate DISABLED. See [parallel test plan](.codex/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md).
+- Q-ENV-01, QA-004/005, MEM-004/005/006 and exact-SHA final qualification remain OPEN; Performance Gate DISABLED. See [parallel test plan](.codex/archive/phase-q/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md).

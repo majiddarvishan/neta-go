@@ -25,8 +25,8 @@ Q-005 was resolved by the project owner on 2026-11-16: **Option B**, accepting a
 
 ### References
 
-- [Port tasks](PINEX_GO_PORT_TASKS_2026-11-16.md)
-- [Wire protocol contract](PINEX_WIRE_PROTOCOL_2026-11-16.md)
+- [Port tasks](archive/design-2026-11/PINEX_GO_PORT_TASKS_2026-11-16.md)
+- [Wire protocol contract](archive/design-2026-11/PINEX_WIRE_PROTOCOL_2026-11-16.md)
 - [Project handoff](HANDOFF.md)
 
 ---
@@ -204,7 +204,7 @@ The approval does **not** authorize code implementation, module/repository renam
 
 ## Design handoff after Q-004 approval (2026-11-16)
 
-The next **design draft** has been recorded in [NETA_GO_PUBLIC_API_CONFIG_DESIGN_2026-11-16.md](NETA_GO_PUBLIC_API_CONFIG_DESIGN_2026-11-16.md). It distinguishes approved owner contracts from suggested (unapproved) exported API structure, numerical defaults, queue capacity and missing Enquire Link response behavior.
+The next **design draft** has been recorded in [NETA_GO_PUBLIC_API_CONFIG_DESIGN_2026-11-16.md](archive/design-2026-11/NETA_GO_PUBLIC_API_CONFIG_DESIGN_2026-11-16.md). It distinguishes approved owner contracts from suggested (unapproved) exported API structure, numerical defaults, queue capacity and missing Enquire Link response behavior.
 
 **Resolved after this handoff:** Q-006 default idle interval **30s** (Option B, approved) and Q-007 response timeout **10s**, close on missing matching reply, reconnect only when enabled (approved). **Resolved:** Q-008 Option A (4 MiB per-session outgoing FIFO and fail-fast) is now approved. **Resolved:** Q-009 Option B (close only the saturated Session on incoming callback queue overflow). **Still open:** Q-010 (inbound/global/session capacity defaults and control reserve), API-001..004 (exact Go API and configuration semantics). No code work is authorized.
 
@@ -313,7 +313,7 @@ The next **design draft** has been recorded in [NETA_GO_PUBLIC_API_CONFIG_DESIGN
 ## Q-009 / Q-010 — Follow-on resource design (2026-11-16)
 
 **Status:** Q-009 CLOSED / APPROVED OPTION B; Q-010 subsequently CLOSED / APPROVED OPTION A with all defaults configurable (2026-11-16).  
-**Reference:** [NETA_GO_RESOURCE_ADMISSION_DESIGN_2026-11-16.md](NETA_GO_RESOURCE_ADMISSION_DESIGN_2026-11-16.md)
+**Reference:** [NETA_GO_RESOURCE_ADMISSION_DESIGN_2026-11-16.md](archive/design-2026-11/NETA_GO_RESOURCE_ADMISSION_DESIGN_2026-11-16.md)
 
 - **Q-009 APPROVED B:** close the specific Session promptly on an incoming Application frame that cannot be admitted to its bounded callback backlog; no pause/resume recovery policy for queue overflow in V1. See the Q-009 decision below.
 - **Q-010 APPROVED OPTION A (2026-11-16):** configurable initial defaults: inbound Callback queue 4 MiB per Session, server-wide queued Application bytes 256 MiB, max 1024 bound Sessions, 128 pre-bind connections with 30s handshake deadline and 4 KiB control reserve per Session. Approved global overload: outgoing => Queue Full without close; incoming => close offending Session; new Bind at bound limit => reject without eviction. The 256 MiB quota is not process RSS. See the specific Q-010 decision below.
@@ -410,7 +410,7 @@ Q-009 is **CLOSED**, and no code, tests, deployments or module/repository rename
 ## API-004 — Go configuration representation (2026-11-16)
 
 **Status:** CLOSED — OWNER APPROVED OPTION A (Functional Options), 2026-11-16  
-**Detailed draft:** [NETA_GO_API_004_CONFIGURATION_CONTRACT_2026-11-16.md](NETA_GO_API_004_CONFIGURATION_CONTRACT_2026-11-16.md)  
+**Detailed draft:** [NETA_GO_API_004_CONFIGURATION_CONTRACT_2026-11-16.md](archive/design-2026-11/NETA_GO_API_004_CONFIGURATION_CONTRACT_2026-11-16.md)  
 **Implementation:** NOT AUTHORIZED
 
 Q-010 requires all resource ceilings, pre-bind deadline and Control reserve to be independently configurable, and Q-002/Q-006 require omitted `EnquireLinkIdleInterval` to use 30s while an **explicit** `0` disables outgoing Enquire Link.
@@ -419,14 +419,14 @@ Q-010 requires all resource ceilings, pre-bind deadline and Control reserve to b
 - **Option B not selected:** public Config structs using optional/pointer fields as the primary API. Internal/private structs and resolved configuration snapshots are still allowed.
 - No live hot-reload semantics are approved; no released exported identifier, package/module path or source changes have been chosen.
 
-**Owner approved Option A:** API-004 is **CLOSED**. Client/Server use typed Functional Options with internally applied complete defaults, independent explicit overrides, validation before starting Dial/Listen, and immutable effective per-instance settings. Caller omission of `EnquireLinkIdleInterval` means 30s; explicit `0` disables outgoing auto-probes, while inbound requests are still answered. No hot reload requirement. Exact exported option/constructor names remain under API-001. See [API-004 contract](NETA_GO_API_004_CONFIGURATION_CONTRACT_2026-11-16.md). API-001, API-002 and API-003 remain OPEN. No code or tests authorized.
+**Owner approved Option A:** API-004 is **CLOSED**. Client/Server use typed Functional Options with internally applied complete defaults, independent explicit overrides, validation before starting Dial/Listen, and immutable effective per-instance settings. Caller omission of `EnquireLinkIdleInterval` means 30s; explicit `0` disables outgoing auto-probes, while inbound requests are still answered. No hot reload requirement. Exact exported option/constructor names remain under API-001. See [API-004 contract](archive/design-2026-11/NETA_GO_API_004_CONFIGURATION_CONTRACT_2026-11-16.md). API-001, API-002 and API-003 remain OPEN. No code or tests authorized.
 
 ---
 
 ## API-001 — Public Client/Server/Session design follow-up (2026-11-16)
 
 **Status:** DRAFT / OWNER CHOICE OPEN — no API-001 completion model approved  
-**Design:** [NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md](NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md)
+**Design:** [NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md](archive/design-2026-11/NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md)
 
 - Approved API-004 functional options shape is carried into the Client/Server construction and configuration plan.
 - Proposed public concepts: Client, Server, Session, Session-bound incoming Request and explicit Response with original Sequence and header Status, per-Session ordered callbacks, and predictable Close/Done behavior under Q-003/Q-008/Q-009.
@@ -449,7 +449,7 @@ Q-010 requires all resource ceilings, pre-bind deadline and Control reserve to b
 - Avoid unbounded goroutines, queues or per-Request completion registrations. Keep Q-003 callback ordering, Q-008/009/010 bounded admission, and Pinex wire semantics.
 - **PERF-002 remains OPEN:** decide public `[]byte` ownership/lifetime, choosing between safe copying and explicitly bounded borrowed views (or a measured hybrid). Do not claim zero-copy from the async choice alone.
 - **PERF-003 remains OPEN:** bounded outstanding Request/completion admission, dispatch and shutdown semantics under slow user callbacks.
-- **Documents:** [Public API Design](NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md) and [Performance Contract](NETA_GO_PERFORMANCE_CONTRACT_2026-11-16.md).
+- **Documents:** [Public API Design](archive/design-2026-11/NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md) and [Performance Contract](archive/design-2026-11/NETA_GO_PERFORMANCE_CONTRACT_2026-11-16.md).
 
 Owner approval is a **design decision only**. No source modification, benchmarks or execution is authorized.
 
@@ -488,7 +488,7 @@ GitHub connector reads confirm existing `.codex` files are present under the new
 - Timer policy, request timeout defaults, reconnect and public method names (**API-002/API-001 OPEN**).
 - Concrete size-class pooling, runtime benchmarks or numeric performance SLA (**PERF-004/PERF-001 OPEN**).
 
-**Detailed design:** [NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md](NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md).  
+**Detailed design:** [NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md](archive/design-2026-11/NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md).  
 **Next:** PERF-003, then API-001b. No coding, tests, benchmarks or operational changes.
 
 ---
@@ -518,7 +518,7 @@ GitHub connector reads confirm existing `.codex` files are present under the new
 
 ### Next design-only review
 
-Finalize API-001b's forced-close/callback guarantees and then the remaining PERF-003 numerical/event-count details. Keep the contract and open questions reflected in [NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md](NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md), [Performance Contract](NETA_GO_PERFORMANCE_CONTRACT_2026-11-16.md) and [Handoff](HANDOFF.md).
+Finalize API-001b's forced-close/callback guarantees and then the remaining PERF-003 numerical/event-count details. Keep the contract and open questions reflected in [NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md](archive/design-2026-11/NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md), [Performance Contract](archive/design-2026-11/NETA_GO_PERFORMANCE_CONTRACT_2026-11-16.md) and [Handoff](HANDOFF.md).
 
 **Option B (byte FIFO bounds only) is NOT SELECTED. No code, tests, benchmarks or operational changes are authorized.**
 
@@ -555,7 +555,7 @@ Finalize API-001b's forced-close/callback guarantees and then the remaining PERF
 - PERF-003 approved bounded outstanding completion count remains binding and independent of application dispatch concurrency. Numeric pending/completion defaults still OPEN.
 - No implementation, tests, benchmark, builds, Go module changes or operational actions are authorized.
 
-**References:** [Public API design](NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md), [Resource admission](NETA_GO_RESOURCE_ADMISSION_DESIGN_2026-11-16.md), [Async completion design](NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md), [Handoff](HANDOFF.md).
+**References:** [Public API design](archive/design-2026-11/NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md), [Resource admission](archive/design-2026-11/NETA_GO_RESOURCE_ADMISSION_DESIGN_2026-11-16.md), [Async completion design](archive/design-2026-11/NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md), [Handoff](HANDOFF.md).
 
 ---
 
@@ -587,7 +587,7 @@ Finalize API-001b's forced-close/callback guarantees and then the remaining PERF
 
 **Next:** finish API-001b forced-close notification guarantees and numeric bounds, not implementation. No code, tests, benchmarks, builds, dependency/module changes or operational operations.
 
-**References:** [API/performance detailed draft](NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md), [Public API](NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md), [Handoff](HANDOFF.md).
+**References:** [API/performance detailed draft](archive/design-2026-11/NETA_GO_PERF_002_003_API_001B_DESIGN_2026-11-16.md), [Public API](archive/design-2026-11/NETA_GO_PUBLIC_API_001_DESIGN_2026-11-16.md), [Handoff](HANDOFF.md).
 
 ## API-001b-R2 — Forced Close / Notification Capacity Review (2026-11-16)
 
@@ -597,7 +597,7 @@ Finalize API-001b's forced-close/callback guarantees and then the remaining PERF
 
 **Important:** forced-close A has **NOT** been selected by the owner. Previously proposed completion limits 1024/Session and 65536/Server are **NOT approved defaults**. Notification worker counts, close-event budgets, Q-003-R1 callback concurrency default, incoming event-count cap, API-002 deadlines/Stop/reconnect and API-003 module/package path are **OPEN**.
 
-**Design details and explicit question:** [API-001b Forced Close / Notification Review](NETA_GO_API_001B_FORCED_CLOSE_NOTIFICATION_REVIEW_2026-11-16.md). No Go/C++ code, module changes, tests, benchmarks or operations performed.
+**Design details and explicit question:** [API-001b Forced Close / Notification Review](archive/design-2026-11/NETA_GO_API_001B_FORCED_CLOSE_NOTIFICATION_REVIEW_2026-11-16.md). No Go/C++ code, module changes, tests, benchmarks or operations performed.
 
 ## API-001b-FC-A — Forced Close Option A (2026-11-16)
 
@@ -618,7 +618,7 @@ Finalize API-001b's forced-close/callback guarantees and then the remaining PERF
 
 **Not decided by this approval (historical snapshot):** graceful Stop/drain contract, taxonomy of conditions classified as Forced Close under API-002, `Done` publication, `OnClose` versus Completion execution ordering, single versus partitioned Notification worker domains, Application/Notification worker counts and aggregate budgets, OnClose event capacity, callback concurrency default, PERF-003 numeric credits/event count, API-002 request deadlines and reconnect, API-003 module/package path. Subsequent N-ORD2 and DONE-A entries resolve the Notification sublane and Done-publication questions; worker limits, saturation, graceful Stop and remaining API details stay open.
 
-**Follow-on proposals (not approved):** [Forced-close review and Notification ordering/capacity analysis](NETA_GO_API_001B_FORCED_CLOSE_NOTIFICATION_REVIEW_2026-11-16.md) §11; [Handoff](HANDOFF.md) §24. **Documentation only; no code, tests, benchmarks, module or operational change.**
+**Follow-on proposals (not approved):** [Forced-close review and Notification ordering/capacity analysis](archive/design-2026-11/NETA_GO_API_001B_FORCED_CLOSE_NOTIFICATION_REVIEW_2026-11-16.md) §11; [Handoff](HANDOFF.md) §24. **Documentation only; no code, tests, benchmarks, module or operational change.**
 
 ## API-001b-NORD2 — Independent Completion / OnClose Notification Sublanes (2026-11-16)
 
@@ -648,7 +648,7 @@ Finalize API-001b's forced-close/callback guarantees and then the remaining PERF
 - Per-Server / per-Client versus process-wide aggregate active-worker ceiling; graceful Stop/drain and the API-002 definition of Forced Close remain open.
 - Numeric PERF-003 per-Session/Server count defaults, incoming callback event-count cap, Q-003-R1 concurrency default, API-002 timeout/reconnect/Stop and API-003 module/package.
 
-**Follow-on worker-capacity proposal:** [Forced Close / Notification / Done / Worker Capacity review](NETA_GO_API_001B_FORCED_CLOSE_NOTIFICATION_REVIEW_2026-11-16.md) §11.7. Done semantics are owner-approved by API-001b-DONE-A and within-Completion concurrency by API-001b-CORD-B; worker counts/defaults, queue/event capacities, payload-byte bounds and saturation policy remain proposals/open.
+**Follow-on worker-capacity proposal:** [Forced Close / Notification / Done / Worker Capacity review](archive/design-2026-11/NETA_GO_API_001B_FORCED_CLOSE_NOTIFICATION_REVIEW_2026-11-16.md) §11.7. Done semantics are owner-approved by API-001b-DONE-A and within-Completion concurrency by API-001b-CORD-B; worker counts/defaults, queue/event capacities, payload-byte bounds and saturation policy remain proposals/open.
 
 **Implementation:** NOT AUTHORIZED. Documentation only; no Go/C++ code, go.mod, tests, benchmarks, builds, CI or operational changes.
 
@@ -727,7 +727,7 @@ Finalize API-001b's forced-close/callback guarantees and then the remaining PERF
 
 Instance-scoped capacity preserves isolation between unrelated Client/Server instances, avoids hidden cross-instance contention and keeps the hot path free from a mandatory process-global worker admission point. Retired callbacks remain charged to the same owner, so reconnect churn cannot manufacture additional capacity.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md).  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md).  
 **Next at the time (resolved by the following WORKER-002 entry):** explicit owner-wide active-worker ceilings were subsequently approved. No numeric defaults were implied.
 
 ---
@@ -759,7 +759,7 @@ Rules:
 
 Explicit class ceilings make the upper bound independent of current Session count, prevent one callback class from consuming another class's execution reserve, and keep reconnect churn from multiplying active work. They also make resource sizing and overload analysis explicit. The cost is three additional configuration dimensions per Client/Server; this does not require eagerly creating all worker goroutines.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §§3–8.  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §§3–8.  
 **Next:** WORKER-003 — OnClose event-budget saturation and whether a close notification is skipped or protected by admission-time reservation. No numeric defaults are implied.
 
 ---
@@ -809,7 +809,7 @@ Recommend **Option A**: a nonblocking skip on saturation. N-ORD2 and DONE-A alre
 
 This preserves transport and internal-engine liveness when user OnClose callbacks block forever. It follows N-ORD2/DONE-A's independent, best-effort OnClose contract and avoids coupling connection admission/reconnect to arbitrary user callback progress. The explicit queued+running event count prevents unbounded retained Session references and event metadata.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §10.  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §10.  
 **Next:** WORKER-004 — choose the logical execution-pool topology: three class-isolated worker pools versus a shared owner scheduler with strict per-class active reservations. Numeric capacities remain open.
 
 
@@ -841,7 +841,7 @@ The cost is that idle workers cannot be borrowed by another class, and each owne
 
 Option B — one shared owner worker pool with strict per-class active reservations — is not selected for V1. Although it can reuse idle goroutines across classes, it introduces a shared dispatch/wakeup/lock path and additional cross-class scheduling/fairness complexity. That trade-off is not justified when arbitrary user callbacks may block indefinitely.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §11.  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §11.  
 **Next:** WORKER-005 — Worker Lifecycle and Idle Worker Retirement. Numeric worker ceilings, idle timeout defaults, queue/event limits and payload-byte limits remain open.
 
 
@@ -869,7 +869,7 @@ Option B — one shared owner worker pool with strict per-class active reservati
 
 Finite idle retirement prevents long-lived owners from retaining their historical peak number of worker goroutines and stacks indefinitely. A zero warm-idle floor gives predictable quiescent resource usage across many independent Client/Server owners. A finite grace period still permits reuse during short gaps, trading a possible cold-start cost after long inactivity for lower idle memory and goroutine retention.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §12.  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §12.  
 **Next at that time:** WORKER-006 (subsequently approved as Option A; see the WORKER-006 decision below). Numeric idle timeout defaults/ranges remain open for WORKER-009.
 
 ---
@@ -904,7 +904,7 @@ The policy gives dispatch fairness, not CPU-time fairness: a slow callback remai
 - **Option B — weighted round-robin / configurable per-Session quantum:** not selected. It adds public policy and scheduling state; callback-count weights cannot guarantee CPU-time fairness and large quanta worsen tail latency.
 - **Option C — global FIFO by enqueue time:** not selected. A high-volume Session can flood the queue and delay sparse Sessions; enqueue-volume order is not Session fairness.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §13.  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §13.  
 **Next:** WORKER-007 — Queue Capacity and Event Capacity. Numeric limits and safe defaults remain open for WORKER-009.
 
 ---
@@ -935,7 +935,7 @@ Byte-only limits do not adequately bound queue-node and event metadata for tiny 
 
 The additional hot-path cost is a bounded count reservation/release alongside byte admission. The Server aggregate count is a shared cache-line/counter and may contend under high fan-in; implementation should keep the reservation path short and avoid a long-held lock. Any sharding/token-cache optimization requires later measurements and must preserve a strict aggregate ceiling.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §14.  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §14.  
 **Next:** WORKER-008 — Resource Accounting and Payload Memory Ceiling.
 
 ---
@@ -973,7 +973,7 @@ The hot path adds a bounded reservation/release alongside queue/count admission.
 - The exact C++ Pinex 1.5.0 inbound maximum is source-verified as 1 MiB total Frame including the 10-byte header (1,048,566-byte maximum Body), against pinned develop HEAD `f7bd1eb779baff0d10e624f20522df345e6ee747`. Go/C++ cross-language confirmation and golden-frame execution remain pending; see PROTOCOL-001 below.
 - Numeric retained-byte ceilings, count defaults, worker ceilings and valid ranges are now closed by WORKER-009A/B/C. Exact exported option identifiers remain API-001 public-surface work.
 
-**Detailed design:** [Worker Capacity & Resource Accounting Design](NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §15.  
+**Detailed design:** [Worker Capacity & Resource Accounting Design](archive/design-2026-11/NETA_GO_WORKER_CAPACITY_RESOURCE_ACCOUNTING_DESIGN_2026-11-16.md) §15.  
 **Next:** WORKER-009 — Defaults, Valid Ranges and Public Configuration Limits.
 
 ---
@@ -1176,7 +1176,7 @@ The owner approved Option A. The values below are binding V1 configuration-valid
 
 ## API-002 — Lifecycle, Timeout, Reconnect and Shutdown (DESIGN IN PROGRESS, 2026-11-17)
 
-Detailed draft: [NETA_GO_API_002_LIFECYCLE_TIMEOUT_SHUTDOWN_DESIGN_2026-11-17.md](NETA_GO_API_002_LIFECYCLE_TIMEOUT_SHUTDOWN_DESIGN_2026-11-17.md). API-002 preserves Q-006/Q-007, Q-010, API-001b-FC-A, N-ORD2, DONE-A, C-ORD-B and WORKER-009A..C. **API-002-01 through API-002-03 are CLOSED / OWNER APPROVED / OPTION A:** RequestTimeout=30s from successful local admission; FrameAssemblyTimeout=30s absolute from first Frame Header byte on a Bound Session, not reset by progress; ConnectTimeout=30s absolute per Client Dial attempt, including DNS and TCP establishment, with an earlier caller Context taking precedence. Each setting is independently configurable and positive-only. Pre-Bind remains 30s absolute from TCP accept. Next: API-002-04 Bind response timeout. No implementation or tests authorized.
+Detailed draft: [NETA_GO_API_002_LIFECYCLE_TIMEOUT_SHUTDOWN_DESIGN_2026-11-17.md](archive/design-2026-11/NETA_GO_API_002_LIFECYCLE_TIMEOUT_SHUTDOWN_DESIGN_2026-11-17.md). API-002 preserves Q-006/Q-007, Q-010, API-001b-FC-A, N-ORD2, DONE-A, C-ORD-B and WORKER-009A..C. **API-002-01 through API-002-03 are CLOSED / OWNER APPROVED / OPTION A:** RequestTimeout=30s from successful local admission; FrameAssemblyTimeout=30s absolute from first Frame Header byte on a Bound Session, not reset by progress; ConnectTimeout=30s absolute per Client Dial attempt, including DNS and TCP establishment, with an earlier caller Context taking precedence. Each setting is independently configurable and positive-only. Pre-Bind remains 30s absolute from TCP accept. Next: API-002-04 Bind response timeout. No implementation or tests authorized.
 
 
 ## API-002-01 — Request deadline origin and default (CLOSED / OWNER APPROVED / OPTION A, 2026-11-17)
@@ -1187,7 +1187,7 @@ Detailed draft: [NETA_GO_API_002_LIFECYCLE_TIMEOUT_SHUTDOWN_DESIGN_2026-11-17.md
 
 **Alternatives not selected:** B (start after full TCP Write) and C (mandatory per-call timeout with no owner default).
 
-**References:** [API-002 lifecycle design](NETA_GO_API_002_LIFECYCLE_TIMEOUT_SHUTDOWN_DESIGN_2026-11-17.md) §5; API-004 configuration contract §11.4.
+**References:** [API-002 lifecycle design](archive/design-2026-11/NETA_GO_API_002_LIFECYCLE_TIMEOUT_SHUTDOWN_DESIGN_2026-11-17.md) §5; API-004 configuration contract §11.4.
 
 **API-002-02 is now CLOSED / OWNER APPROVED / OPTION A:** 30s absolute Frame Assembly Timeout from the first byte of each Frame Header on a Bound Session, never reset by progress; expiry closes only the affected Session and releases partial reservations exactly once. **Next:** API-002-03 TCP Connect Timeout; proposed 30s absolute per Dial attempt. Implementation remains NOT AUTHORIZED.
 
@@ -1220,7 +1220,7 @@ The caller's Context cancellation always applies; an earlier caller deadline tak
 
 ## Architecture Freeze decision register issued (OPEN, 2026-11-17)
 
-The consolidated owner-choice set is recorded in [NETA_GO_ARCHITECTURE_FREEZE_DECISION_REGISTER_2026-11-17.md](NETA_GO_ARCHITECTURE_FREEZE_DECISION_REGISTER_2026-11-17.md). It covers API-002-04..08, API-001 final public surface, API-003 module/package architecture and PROTOCOL-001 Go adoption of the source-verified 1 MiB total-frame ceiling. This entry does not approve any option. Existing approvals, including API-002-01..03 and WORKER-001..009C, remain unchanged. Implementation and tests remain NOT AUTHORIZED.
+The consolidated owner-choice set is recorded in [NETA_GO_ARCHITECTURE_FREEZE_DECISION_REGISTER_2026-11-17.md](archive/design-2026-11/NETA_GO_ARCHITECTURE_FREEZE_DECISION_REGISTER_2026-11-17.md). It covers API-002-04..08, API-001 final public surface, API-003 module/package architecture and PROTOCOL-001 Go adoption of the source-verified 1 MiB total-frame ceiling. This entry does not approve any option. Existing approvals, including API-002-01..03 and WORKER-001..009C, remain unchanged. Implementation and tests remain NOT AUTHORIZED.
 
 ## Final Architecture Freeze owner approvals (2026-11-17)
 
@@ -1594,7 +1594,7 @@ Evidence on prior HEAD `22af702cfedb1d92848a5483194459caad15f407`: Go correctnes
 
 Both check runs are SUCCESS on commit `b3fad24938dd689cd270b6954a3a98e37f630614` ([Go](https://github.com/majiddarvishan/neta-go/actions/runs/44161319800), [Pinex](https://github.com/majiddarvishan/neta-go/actions/runs/44161319863)); both workflows support `pull_request`. Intended policy is strict status checks, including admins, without imposing new mandatory reviewer approvals or additional checks. The application guide explicitly documents that this may require PR-based changes instead of direct pushes.
 
-**Crucial distinction: POLICY APPROVED ≠ ENFORCEMENT APPLIED.** GitHub branch metadata reports `protected=false`, and repository rulesets are empty. The GitHub integration does not expose branch-protection mutation and cannot read classic protection details (HTTP 403). A repository administrator must apply and verify the rule. Exact command/check names and verification criteria are recorded in `.codex/NETA_GO_MAIN_BRANCH_PROTECTION_APPLICATION_2026-11-17.md`. The actual protection implementation gate remains UNCHECKED.
+**Crucial distinction: POLICY APPROVED ≠ ENFORCEMENT APPLIED.** GitHub branch metadata reports `protected=false`, and repository rulesets are empty. The GitHub integration does not expose branch-protection mutation and cannot read classic protection details (HTTP 403). A repository administrator must apply and verify the rule. Exact command/check names and verification criteria are recorded in `.codex/archive/design-2026-11/NETA_GO_MAIN_BRANCH_PROTECTION_APPLICATION_2026-11-17.md`. The actual protection implementation gate remains UNCHECKED.
 
 P9-05 remains IN PROGRESS pending enforcement verification and GitHub Release settings review. P9-06 tag/Release remains NOT AUTHORIZED. No production API, wire, defaults, test or CI workflow changes approved.
 
@@ -1624,7 +1624,7 @@ This is an **engineering review acceptance**, not a new owner authorization for 
 - Whether to use explicit peer configuration, a separate endpoint or a proven legacy-safe in-band handshake is **NOT DECIDED**. Never probe old peers with an unrecognized V2 header/command/Bind tail; a failed Bind does not prove support for an alternative protocol version. The V2 Body/Header specification and possible NUL elimination are also NOT DECIDED.
 - Existing 10-byte V1 header and frozen `v1.0.0` API/wire contract **must not change**. Per-Frame version overhead is not added. Future V2 may be separately specified and explicitly authorized, but no code/test/CI/fixture change is permitted by this decision.
 
-Design and deferred tasks: [NETA_GO_SESSION_PROTOCOL_VERSIONING_DESIGN_2026-11-18.md](NETA_GO_SESSION_PROTOCOL_VERSIONING_DESIGN_2026-11-18.md) and `.codex/TASKS.md` PV-02..PV-05. This **does not authorize or block** P9-06 release tagging. No Tag/GitHub Release or code change was performed.
+Design and deferred tasks: [NETA_GO_SESSION_PROTOCOL_VERSIONING_DESIGN_2026-11-18.md](archive/design-2026-11/NETA_GO_SESSION_PROTOCOL_VERSIONING_DESIGN_2026-11-18.md) and `.codex/TASKS.md` PV-02..PV-05. This **does not authorize or block** P9-06 release tagging. No Tag/GitHub Release or code change was performed.
 
 
 ## 69. PV-01 — Go-only Session ProtocolVersion, default V2 (2026-11-18)
@@ -1659,7 +1659,7 @@ Publication boundary: require Go and Pinex CI on the implementation PR and prote
 
 The owner explicitly approved **QA-004.1 = A** (retain Linear Scan) and **QA-004.2 = B** (quantitative benchmarks and evidence-based regression gates); **QA-005.1 = B** (multidimensional performance SLA) and **QA-005.2 = B** (versioned reference baseline with regression gate); and **QA-007 = B, QA-007.1 = A, QA-007.2 = B, QA-007.3 = B, QA-007.4 = A, QA-007.5 = A, QA-007.6 = B, QA-007.7 = B, QA-007.8 = B, QA-007.9 = B, QA-007.10 = B, QA-007.11 = B, QA-007.12 = B, QA-007.13 = B**.
 
-**Canonical full contract:** [QA-004, QA-005 and QA-007 approved design](NETA_GO_QA_004_005_007_APPROVED_CONTRACTS_2026-11-18.md). These are owner-approved *design* choices only. The minimum configurable Panic diagnostic byte budget, exact exported diagnostics API, reference workloads/hardware, numerical SLA thresholds and gate confidence/activation rules remain **UNDECIDED**. QA-004/005/007 are not implementation/test-complete; see [TASKS.md](TASKS.md).
+**Canonical full contract:** [QA-004, QA-005 and QA-007 approved design](archive/phase-q/NETA_GO_QA_004_005_007_APPROVED_CONTRACTS_2026-11-18.md). These are owner-approved *design* choices only. The minimum configurable Panic diagnostic byte budget, exact exported diagnostics API, reference workloads/hardware, numerical SLA thresholds and gate confidence/activation rules remain **UNDECIDED**. QA-004/005/007 are not implementation/test-complete; see [TASKS.md](TASKS.md).
 
 No production source, test, CI workflow or PR was changed or run as part of this decision-record work. Protocol V2 default, V1 wire compatibility, V2 20-byte SystemID, fixed 10-byte Header and the separate owner-only `v1.0.0` release gate remain binding.
 
@@ -1668,7 +1668,7 @@ No production source, test, CI workflow or PR was changed or run as part of this
 
 **Status: OWNER APPROVED DESIGN / NOT IMPLEMENTED.** Subsequent to §72 the owner approved QA-004.3=C; QA-005.3=C, .4=B, .5=C, .6=C, .7=B, .8=C; QA-007.14=B, .15=B, .16=B, .17=C, .18=B, .19=B, .20=B, .21=A, .22=A, .23=A, .24=A, .25=A, .26=A, .27=A, .28=A, .29=A, .30=A; followed by separate explicit final approvals **QA-007.26 conflict resolution=A** (Completion survives all causes of Forced Close) and **QA-007.30 conflict resolution=A** (reserve OnClose credit before Session acceptance, reject new eligible admission when saturated). These latter two approvals override contradictory historical choices in API-001b-FC-A and WORKER-003. This chronology does not change historical implementation evidence or imply tests were run.
 
-**Canonical exact numeric settings, typed diagnostics API and invariants:** [QA-004/QA-005/QA-007 owner-approved contracts](NETA_GO_QA_004_005_007_APPROVED_CONTRACTS_2026-11-18.md), final owner-approved addendum. QA-004 keeps linear Pending scan and obtains evidence-based absolute P99 threshold later; QA-005 uses staged CI, 8 Core/24 Full cases, 10 paired runs/95% confidence, 10%/15% relative tolerances and 30-minute stability, immutable owner-approved baselines. QA-007 adds bounded diagnostics, late panic recovery, stable terminal cause, accepted-Request Completion retention, Application Start Claim, owner credit-backed OnClose admission.
+**Canonical exact numeric settings, typed diagnostics API and invariants:** [QA-004/QA-005/QA-007 owner-approved contracts](archive/phase-q/NETA_GO_QA_004_005_007_APPROVED_CONTRACTS_2026-11-18.md), final owner-approved addendum. QA-004 keeps linear Pending scan and obtains evidence-based absolute P99 threshold later; QA-005 uses staged CI, 8 Core/24 Full cases, 10 paired runs/95% confidence, 10%/15% relative tolerances and 30-minute stability, immutable owner-approved baselines. QA-007 adds bounded diagnostics, late panic recovery, stable terminal cause, accepted-Request Completion retention, Application Start Claim, owner credit-backed OnClose admission.
 
 **Critical applicability:** historic Forced Close cancellation and OnClose event skip policies remain descriptions of current source and prior decisions, **not the new target specification**. Do not modify production behavior, protected main, tests, release or PR without fresh owner approval. QA-004/005/007 remain open for implementation and verification.
 
@@ -1686,7 +1686,7 @@ No production source, test, CI workflow or PR was changed or run as part of this
 
 **OWNER APPROVED: Option B** for the approach to attributable retained-library memory. Combine the existing synchronized resource/ownership counters with *benchmark-scoped* measurement, avoid heavy hot-path operations, and distinguish admitted charge, actual owned backing storage, process heap and transient allocation. The user authorized detailed design and independent documentation commits; this approval is **not** an approval of a new full-retention coverage definition, an exact memory-number gate, numerical SLA, reference environment, baseline replacement or production instrumentation.
 
-Code audit: retained Application and queued Application overlap; actual inbound Body allocation excludes the charged Header; pending Request/OnClose credits are counts; worker/metadata and Panic raw external graph sizes are not fully captured. The exact metric, sampling/peak validity and identical baseline/candidate adapter remain open design details. Canonical design draft: [QA-005-MEM-001 ownership](NETA_GO_QA005_ATTRIBUTABLE_MEMORY_OWNERSHIP_DESIGN_2026-11-19.md). Source anchor remains immutable at `9b7b2318f73d173a99d22489042f84f8ce58b745`; QA-004/005 OPEN, QA-007 CLOSED and Performance Gate DISABLED. No production changes, tests, PR, merge, tag or release authorized by this decision.
+Code audit: retained Application and queued Application overlap; actual inbound Body allocation excludes the charged Header; pending Request/OnClose credits are counts; worker/metadata and Panic raw external graph sizes are not fully captured. The exact metric, sampling/peak validity and identical baseline/candidate adapter remain open design details. Canonical design draft: [QA-005-MEM-001 ownership](archive/phase-q/NETA_GO_QA005_ATTRIBUTABLE_MEMORY_OWNERSHIP_DESIGN_2026-11-19.md). Source anchor remains immutable at `9b7b2318f73d173a99d22489042f84f8ce58b745`; QA-004/005 OPEN, QA-007 CLOSED and Performance Gate DISABLED. No production changes, tests, PR, merge, tag or release authorized by this decision.
 
 ## 76. QA-005-MEM-004 — In-workload attributable-memory metric definition (2026-11-19)
 
@@ -1698,7 +1698,7 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 ## 77. QA-005-MEM-004 M1/D1 — Owner-approved incremental attributable metadata scope B (2026-11-19)
 
-**OWNER APPROVED: Option B** from the [M1/D1 ownership-scope audit](NETA_GO_QA005_M1_D1_OWNERSHIP_SCOPE_AUDIT_2026-11-19.md). Incrementally measure only provably **neta-go-created and still neta-owned** M1 metadata storage and D1 internally rendered diagnostic storage, with explicit allocation/transfer/release lifetimes and deduplication of aliases/references. Begin with test-only, versioned measurement overlays and deterministic identity/lifecycle tests. Unproven byte sizes are **unknown/excluded**, never imputed from policy credits, len(map), sizeof a map header or Go process heap.
+**OWNER APPROVED: Option B** from the [M1/D1 ownership-scope audit](archive/phase-q/NETA_GO_QA005_M1_D1_OWNERSHIP_SCOPE_AUDIT_2026-11-19.md). Incrementally measure only provably **neta-go-created and still neta-owned** M1 metadata storage and D1 internally rendered diagnostic storage, with explicit allocation/transfer/release lifetimes and deduplication of aliases/references. Begin with test-only, versioned measurement overlays and deterministic identity/lifecycle tests. Unproven byte sizes are **unknown/excluded**, never imputed from policy credits, len(map), sizeof a map header or Go process heap.
 
 **Explicit exclusions remain:** foreign user callback closure graphs, arbitrary recovered-panic raw-value object graphs, Go allocator buckets/GC overhead, runtime goroutine stacks, host/kernel/socket memory, post-transfer application-owned diagnostic snapshots. A single PanicRecord may appear in First, OnClose and Recent; these aliases must not be charged repeatedly. First/OnClose/raw retention remains outside the configured Recent budget.
 
@@ -1710,7 +1710,7 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 **Approved planning priority:** finish **authorized development work** before launching heavy final qualification. Split the backlog into Phase D (implementation plus lightweight task-specific compile/unit/loopback smoke), Phase Q (full Go/race/fuzz/interoperability qualification, QA-004/005 paired reference benchmarking, attributable-memory validity, 30m soak and owner-approved absolute performance gates), and separately authorized Phase R (PR/Merge/Tag/Release). Heavy tests are deferred, not cancelled; previous evidence remains historically true but is not new final post-DEV qualification. A GitHub Actions workflow incidentally triggered by a commit cannot substitute for the postponed phase-Q reference run.
 
-**Requested Example expansion:** preserve the working `examples/client` and `examples/server`; add five new runnable Client scenarios and five Server scenarios, including public Functional Option overrides from CLI and optional JSON config files, with explicit precedence, strict validation, version compatibility, bounded Request concurrency, reconnect, Bind policy, owner/Session resources and diagnostics. No change to protocol/header, no hot reload, automatic V2 downgrade, automatic message replay, new external dependency, credential/authentication claims, or premature production config API. Canonical implementation order, IDs and independent acceptance criteria: [Development-First backlog](NETA_GO_DEVELOPMENT_FIRST_EXAMPLES_BACKLOG_2026-11-19.md), mirrored as checkboxes in [TASKS.md](TASKS.md).
+**Requested Example expansion:** preserve the working `examples/client` and `examples/server`; add five new runnable Client scenarios and five Server scenarios, including public Functional Option overrides from CLI and optional JSON config files, with explicit precedence, strict validation, version compatibility, bounded Request concurrency, reconnect, Bind policy, owner/Session resources and diagnostics. No change to protocol/header, no hot reload, automatic V2 downgrade, automatic message replay, new external dependency, credential/authentication claims, or premature production config API. Canonical implementation order, IDs and independent acceptance criteria: [Development-First backlog](archive/release-v1.0/NETA_GO_DEVELOPMENT_FIRST_EXAMPLES_BACKLOG_2026-11-19.md), mirrored as checkboxes in [TASKS.md](TASKS.md).
 
 **Preserved approval boundaries:** this owner instruction requests task extraction and sequencing, not blanket authorization for unapproved PV-02/PV-04/PV-05 capability/negotiation design, new numeric SLAs, reference hardware, mandatory Performance Gate, source-anchor rewrite or PR/Merge/Tag/Release. Existing Option B MEM-004 ownership rules and immutable `QA004-QA005-SOURCE-V1` `9b7b2318f73d173a99d22489042f84f8ce58b745` remain unchanged. If a newly discovered requirement needs an architectural decision, mark it BLOCKED rather than silently changing policy. This decision is **planning/documentation only**: no code/test/benchmark run performed.
 
@@ -1724,7 +1724,7 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 ## 80. QENV-AA-01 — Mode-scoped A/A reference-host admission (2026-11-20)
 
-**OWNER APPROVED: OPTION B — Scoped, fail-closed per-mode admission** from the [A/A comparator audit and alternatives](NETA_GO_QENV_AA_ADMISSION_DECISION_2026-11-20.md). This decision is subordinate to **Q-ENV-01** and does not change **OD-ENV-01=A** (dedicated controlled host) or **OD-MEM-01=A** (unqualified attributable memory remains INCONCLUSIVE).
+**OWNER APPROVED: OPTION B — Scoped, fail-closed per-mode admission** from the [A/A comparator audit and alternatives](archive/phase-q/NETA_GO_QENV_AA_ADMISSION_DECISION_2026-11-20.md). This decision is subordinate to **Q-ENV-01** and does not change **OD-ENV-01=A** (dedicated controlled host) or **OD-MEM-01=A** (unqualified attributable memory remains INCONCLUSIVE).
 
 **Binding admission framework:** establish valid dedicated-host/toolchain/environment evidence (**E-VALID**) first. Then evaluate *independently* `A(qa004)`, `A(core)`, and `A(full)`; each mode must have its **entire unchanged scenario matrix**, ten alternated same-exact-SHA A/A pairs, required case samples, no disqualifying environmental interference, and satisfactory **all applicable non-retained-memory** metric evidence. Do not omit unstable scenarios or cherry-pick a subset of a mode. An accepted QA-004 mode must **not** imply Core or Full is accepted; similarly Core must **not** confer Full acceptance. Excluding the presently missing memory metric from **host-noise-only** repeatability is not a waiver of MEM-004/005 or final QA-005 memory acceptance.
 
@@ -1734,7 +1734,7 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 ## 81. QENV-AA-02 — Fixed prospective symmetric A/A equivalence bounds (2026-11-20)
 
-**OWNER APPROVED: OPTION A** from [QENV-AA-02 prospective A/A equivalence policy](NETA_GO_QENV_AA_EQUIVALENCE_POLICY_2026-11-20.md). For each same-exact-SHA A/A host-repeatability pair `y_i = ln(B_i/A_i)`, use **10 paired observations** and a per-mode **Bonferroni-adjusted two-sided simultaneous 95% confidence interval**, with mode families QA-004 = 5 case-metrics, QA-005 Core = 48, QA-005 Full = 144. The *entire* interval for every applicable case-metric must fall **strictly inside** its fixed symmetric log-equivalence region `[-ln(1+d), +ln(1+d)]`; accept no missing/invalid cases, post-hoc selective re-runs or unilateral loosening of margins.
+**OWNER APPROVED: OPTION A** from [QENV-AA-02 prospective A/A equivalence policy](archive/phase-q/NETA_GO_QENV_AA_EQUIVALENCE_POLICY_2026-11-20.md). For each same-exact-SHA A/A host-repeatability pair `y_i = ln(B_i/A_i)`, use **10 paired observations** and a per-mode **Bonferroni-adjusted two-sided simultaneous 95% confidence interval**, with mode families QA-004 = 5 case-metrics, QA-005 Core = 48, QA-005 Full = 144. The *entire* interval for every applicable case-metric must fall **strictly inside** its fixed symmetric log-equivalence region `[-ln(1+d), +ln(1+d)]`; accept no missing/invalid cases, post-hoc selective re-runs or unilateral loosening of margins.
 
 **Owner-approved new A/A measurement-noise margins (`d`)**:
 - **5%:** QA-005 throughput, P50 and P95, i.e., paired B/A geometric-ratio simultaneous interval strictly within `(1/1.05, 1.05)`.
@@ -1749,7 +1749,7 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 ## 82. QENV-AA-02.ORD — Joint worst-case order/time drift under fixed A/A margins (2026-11-20)
 
-**OWNER APPROVED: OPTION A** of the [order and chronological drift policy](NETA_GO_QENV_AA_ORDER_DRIFT_POLICY_2026-11-20.md). This **closes only the ORD statistical-design/policy subdecision** of `Q-ENV-01`, not implementation, dedicated-host evidence, actual Mode admission or Phase-Q qualification. **QENV-AA-01=B** per-Mode fail-closed admission and **QENV-AA-02=A** prospective symmetric `d=5%/7.5%` remain binding.
+**OWNER APPROVED: OPTION A** of the [order and chronological drift policy](archive/phase-q/NETA_GO_QENV_AA_ORDER_DRIFT_POLICY_2026-11-20.md). This **closes only the ORD statistical-design/policy subdecision** of `Q-ENV-01`, not implementation, dedicated-host evidence, actual Mode admission or Phase-Q qualification. **QENV-AA-01=B** per-Mode fail-closed admission and **QENV-AA-02=A** prospective symmetric `d=5%/7.5%` remain binding.
 
 **Prospective fixed schedule and analysis:** retain the **10 pair-matched identical-source A/A observations** with five baseline-first and five candidate-first pairs in the existing deterministic alternation. For every mandatory case×metric `j`, compute `y_ij=ln(B_ij/A_ij)`, `o_i=+1` for baseline-first and `-1` for candidate-first; derive time `t_i` from valid, evidenced paired process timestamps, normalized across the observed run window to `[-1,+1]` (never substitute unverified pair-index pseudo-time). Fit the prespecified association model `y_ij=μ_j+β_order,j·o_i+β_time,j·t_i+ε_ij`. Require the 10-pair full-rank design, defensible model assumptions, reported variance/covariance, diagnostics and adequate timestamp precision; a linear fit is **not proof** of absence of nonlinear or transient drift.
 
@@ -1767,7 +1767,7 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 **Owner-authorized distribution:** declare `VERSION=v1.0.0-rc.1`, write its release candidate notes, add README pin instructions and use a single-purpose, fail-closed GitHub Actions publisher to create **one annotated Git tag** after successful postmerge `test` and `Verify Go wire codec against pinned Pinex C++ 1.5.0`, unchanged main HEAD and no preexisting conflicting ref. **No force-push, re-tagging, bypass of checks or GitHub Release publication.** If connector/workflow permissions prevent tag push, report the blocker and exact manual commands instead of claiming success. This permission does NOT close the old final GA release gates **R-01/R-02/P9-06**.
 
-**Qualification work planning authorized, running not authorized:** [Parallel Phase Q execution plan](NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md) schedules Q-COR-01/02/03/04, Q-ENV-01/ORD-EVID, MEM-004/005/006, QA-004/005, and then OD-BASE-01/OD-SLA-01 and final GA release review. Original owners' decisions **OD-ENV-01=A, OD-MEM-01=A, QENV-AA-01=B, QENV-AA-02=A and QENV-AA-02.ORD=A** are preserved. Any new runner/telemetry code, heavy tests, accepted host, numerical baselines, absolute SLAs and mandatory Performance Gate activation still require separate authorization. Retained memory INCONCLUSIVE; source anchor unchanged; normalized **20 distinct main open packages** remain.
+**Qualification work planning authorized, running not authorized:** [Parallel Phase Q execution plan](archive/phase-q/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md) schedules Q-COR-01/02/03/04, Q-ENV-01/ORD-EVID, MEM-004/005/006, QA-004/005, and then OD-BASE-01/OD-SLA-01 and final GA release review. Original owners' decisions **OD-ENV-01=A, OD-MEM-01=A, QENV-AA-01=B, QENV-AA-02=A and QENV-AA-02.ORD=A** are preserved. Any new runner/telemetry code, heavy tests, accepted host, numerical baselines, absolute SLAs and mandatory Performance Gate activation still require separate authorization. Retained memory INCONCLUSIVE; source anchor unchanged; normalized **20 distinct main open packages** remain.
 
 **Consumer version:** once the actual tag is verified, `go get github.com/majiddarvishan/neta-go@v1.0.0-rc.1` gives applications a fixed integration snapshot even as qualification and newer RCs proceed. If qualification discovers defects, publish a **new** candidate version/commit after review; never mutate this tag.
 
@@ -1785,13 +1785,13 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 **OWNER EXPLICITLY AUTHORIZED:** remove extra merged branches and publish the **same code** with the **official `v1.0.0`** version, superseding the earlier decision to stop at `v1.0.0-rc.1`. The existing RC remains tagged and unchanged.
 
-**Scope:** promote exactly the same runtime Go/V1/V2 protocol/benchmark source as the immutable RC and currently merged `main` with only version/release/governance metadata changes. After required protected-main postmerge Go and C++ Wire checks both PASS on the exact official version source commit, create an **annotated immutable `v1.0.0` Git tag** and a **non-prerelease official GitHub Release** with [honest known-gap release notes](../docs/RELEASE_V1.0.0_NOTES.md). The GH Actions one-shot publication must fail closed on tag collision, changed main, missing/failed CI and permission errors; verify tag and Release before marking P9-06 complete.
+**Scope:** promote exactly the same runtime Go/V1/V2 protocol/benchmark source as the immutable RC and currently merged `main` with only version/release/governance metadata changes. After required protected-main postmerge Go and C++ Wire checks both PASS on the exact official version source commit, create an **annotated immutable `v1.0.0` Git tag** and a **non-prerelease official GitHub Release** with [honest known-gap release notes](../docs/releases/RELEASE_V1.0.0_NOTES.md). The GH Actions one-shot publication must fail closed on tag collision, changed main, missing/failed CI and permission errors; verify tag and Release before marking P9-06 complete.
 
 **Crucial owner override:** prior release-readiness policy required full Phase Q qualification before GA. The owner now **explicitly directs publication ahead of that unfinished qualification**. This overrides only the historical publication hold, **NOT** the factual QA status. Still pending/INCONCLUSIVE: Q-ENV-01, Q-COR-01/02/03/04, QA-004/005, MEM-004/005/006, canonical retained-attributed memory, approved numeric baseline and absolute SLA. Mandatory Performance Gate remains **DISABLED**. No claims that the published tag is performance-certified or ready for a specified production load; accepted performance metrics remain absent.
 
 **Branch deletion authorization:** initial live GitHub listing shows 11 obsolete non-main branches, each an unchanged head of a confirmed merged PR #28–#38 into main; no open PRs. After GA publication and an independent exact-tag+Release verification, remove those branches plus GA publication/verification branches only when each still equals its **merged PR head SHA**, targets main and is not protected. Use an explicit reviewed allowlist. **Do not delete or rewrite `main`, release tags, diverged or active branches.** Squash-merge means source-head ancestry is NOT required; merged PR evidence and SHA matching is.
 
-**Phase Q plan** from [four-week execution schedule](NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md) remains unchanged, separately authorized heavy tests still pending. GA publication and branch cleanup do not constitute qualification. Update the canonical ledger only after actual tag/Release/branch verification; do not mark release published based on this owner directive alone.
+**Phase Q plan** from [four-week execution schedule](archive/phase-q/NETA_GO_PHASE_Q_PARALLEL_EXECUTION_PLAN_2026-11-20.md) remains unchanged, separately authorized heavy tests still pending. GA publication and branch cleanup do not constitute qualification. Update the canonical ledger only after actual tag/Release/branch verification; do not mark release published based on this owner directive alone.
 
 ## 86. Verified v1.0.0 official publication; cleanup staged (2026-11-20)
 
@@ -1799,13 +1799,13 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 **Tag/Release verification:** `refs/tags/v1.0.0` has `type=tag` (annotated object SHA **`b5c5ce7b9fe6c3ea4fceec0eb98a4621b749e28b`**). Git tag object was independently dereferenced to `type=commit` at the exact source SHA **`d8437f36ec812a596bada1398c7af9b530a18118`**. [Official GitHub Release v1.0.0](https://github.com/majiddarvishan/neta-go/releases/tag/v1.0.0) exists with `draft=false`, `prerelease=false`. The previous annotated `v1.0.0-rc.1` tag remains unchanged.
 
-**Accounting:** `P9-06` (actual publication) is **[x] CLOSED under the explicit owner override in §85**, but independent release/readiness reviews `R-01`, `R-02` stay OPEN. The originally normalized **20** work packages decrease by one: **19 outstanding = 10 Qualification + 7 Owner Decisions + 2 Release**. There is **no** technical sign-off for Q-ENV-01, Q-COR-01..04, QA-004/005 or MEM-004/005/006, no accepted canonical `retained-attributed-B`, numeric baseline or absolute SLA; mandatory Performance Gate remains DISABLED. [Official qualification-gap notes](../docs/RELEASE_V1.0.0_NOTES.md).
+**Accounting:** `P9-06` (actual publication) is **[x] CLOSED under the explicit owner override in §85**, but independent release/readiness reviews `R-01`, `R-02` stay OPEN. The originally normalized **20** work packages decrease by one: **19 outstanding = 10 Qualification + 7 Owner Decisions + 2 Release**. There is **no** technical sign-off for Q-ENV-01, Q-COR-01..04, QA-004/005 or MEM-004/005/006, no accepted canonical `retained-attributed-B`, numeric baseline or absolute SLA; mandatory Performance Gate remains DISABLED. [Official qualification-gap notes](../docs/releases/RELEASE_V1.0.0_NOTES.md).
 
-**Branch-cleanup trigger is separate:** [GA evidence marker](GA_RELEASE_VERIFIED_2026-11-20.md) is the one-shot input to the [obsolete merged branch cleanup workflow](../.github/workflows/cleanup-merged-release-branches.yml). The 11 former merged #28–#38 source branches, GA #39 source branch and current verification PR source branch may be deleted only with `merged_at!=null`, base main, live branch HEAD identical to merged PR's head SHA, and not protected. **This decision is not a claim that cleanup already ran**; verify branch listing and workflow outcome after this documentation PR merges. Preserve both tags and main.
+**Branch-cleanup trigger is separate:** [GA evidence marker](archive/release-v1.0/GA_RELEASE_VERIFIED_2026-11-20.md) is the one-shot input to the [obsolete merged branch cleanup workflow](https://github.com/majiddarvishan/neta-go/blob/v1.0.0/.github/workflows/cleanup-merged-release-branches.yml). The 11 former merged #28–#38 source branches, GA #39 source branch and current verification PR source branch may be deleted only with `merged_at!=null`, base main, live branch HEAD identical to merged PR's head SHA, and not protected. **This decision is not a claim that cleanup already ran**; verify branch listing and workflow outcome after this documentation PR merges. Preserve both tags and main.
 
 ## 87. REV improvement backlog — owner authorizes implementation of all items (2026-12-10)
 
-**Owner instruction (2026-12-10):** "commit and push, and implement all of these proposals one by one" for the 24 REV-* tasks in [TASKS.md](TASKS.md) from the [architecture/performance/usability review](NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md).
+**Owner instruction (2026-12-10):** "commit and push, and implement all of these proposals one by one" for the 24 REV-* tasks in [TASKS.md](TASKS.md) from the [architecture/performance/usability review](archive/rev-2026-12/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md).
 
 **Scope authorized:** implementation on branch `feature/rev-improvements-2026-12-10`, one commit per task, including the items marked [OD]: REV-P03 supersedes the QA-004 "linear scan preserved" implementation choice (the QA-004 detection-latency contract itself is unchanged); additive Public API for v1.1.0 (REV-U01..U08, REV-P07); default/behavior hardening in REV-S02.
 
@@ -1853,7 +1853,7 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 
 **Owner instruction (2026-12-11):** "version, merge and tag". Owner chose **`v1.1.0`** (semver minor for the additive REV API, as anticipated in §87) and a **squash merge** (keeps the 7 MB test binary committed in `abe6437` and removed in `8603368` out of `main` history).
 
-**Scope authorized:** bump `VERSION` to `v1.1.0`, finalize `CHANGELOG.md`, README/STATUS and `docs/RELEASE_V1.1.0_NOTES.md`; open a PR from `feature/rev-improvements-2026-12-10`; squash-merge only after the required checks (`Go`, `Verify Go wire codec against pinned Pinex C++ 1.5.0`) pass; create **one immutable annotated tag `v1.1.0`** on the resulting `main` commit after the post-merge required checks pass, and push it. This is a narrow exception to the standing "never create tags" rule for this one tag only.
+**Scope authorized:** bump `VERSION` to `v1.1.0`, finalize `CHANGELOG.md`, README/STATUS and `docs/releases/RELEASE_V1.1.0_NOTES.md`; open a PR from `feature/rev-improvements-2026-12-10`; squash-merge only after the required checks (`Go`, `Verify Go wire codec against pinned Pinex C++ 1.5.0`) pass; create **one immutable annotated tag `v1.1.0`** on the resulting `main` commit after the post-merge required checks pass, and push it. This is a narrow exception to the standing "never create tags" rule for this one tag only.
 
 **Unchanged:** `v1.0.0`, `v1.0.1`, `v1.0.0-rc.1` are not moved or deleted. No SLA/baseline, Performance Gate stays DISABLED, Phase Q packages stay OPEN.
 
