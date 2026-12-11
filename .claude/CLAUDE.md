@@ -33,18 +33,18 @@ if they disagree with `.codex/`, trust `.codex/` and update `.claude/`.
 ## Commands
 
 ```bash
-make check        # gofmt + go vet + uncached unit tests (scripts/ci-check.sh check)
+make check        # gofmt + go vet + uncached unit tests (scripts/ci/ci-check.sh check)
 make race         # uncached race detector
 make verify       # all correctness checks (what CI "Go" job runs)
 make smoke        # coverage + paired Client/Server example smoke
 make perf-smoke   # short benchmark smoke (advisory only)
 go test -count=1 ./...                      # quick full test run (~1 min)
 go test -race -count=1 -run '^TestName$' .  # single test under race
-python3 -m unittest scripts/test_qa005_*.py # Phase Q Python evidence tooling tests
+python3 -B -m unittest discover -s scripts/phaseq -p "test_qa005_*.py"  # Phase Q Python evidence tooling tests
 ```
 
 Artifacts go to `artifacts/` (git-ignored). Heavy targets (`make benchmark`, `make soak`,
-`scripts/qa005_noise_probe.sh`) are **not** to be run without explicit owner authorization.
+`scripts/phaseq/qa005_noise_probe.sh`) are **not** to be run without explicit owner authorization.
 
 ## Hard rules (summary — details in workflow-rules.md)
 

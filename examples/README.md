@@ -85,7 +85,7 @@ go run . -logger=none      # no logger: the library logs nothing (the default)
 ## Fast Development verification
 
 ~~~bash
-bash scripts/examples-dev-smoke.sh
+bash scripts/ci/examples-dev-smoke.sh
 ~~~
 
-The fast harness builds the original 12 Phase-D binaries, runs focused example unit tests (including V1-only rejection and duplicate/unknown Bind tests), checks twelve positive/negative Client/Server loopback pairs, and tests a real Client reconnect by killing and restarting the Server on the identical ephemeral port. Readiness, second Bound generation, cleanup and client deadlines are bounded and observable. Logs go to artifacts/examples-dev. It is **not** QA-004 P99, QA-005 matched Core/Full runs, 30-minute soak, stress/fuzz or Performance Gate qualification. The original scripts/example-smoke.sh remains unchanged.
+The fast harness builds the original 12 Phase-D binaries, runs focused example unit tests (including V1-only rejection and duplicate/unknown Bind tests), checks twelve positive/negative Client/Server loopback pairs, and tests a real Client reconnect by killing and restarting the Server on the identical ephemeral port. Readiness, second Bound generation, cleanup and client deadlines are bounded and observable. Logs go to artifacts/examples-dev. It is **not** QA-004 P99, QA-005 matched Core/Full runs, 30-minute soak, stress/fuzz or Performance Gate qualification. The original scripts/ci/example-smoke.sh remains unchanged.

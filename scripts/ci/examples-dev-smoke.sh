@@ -221,7 +221,7 @@ run_reconnect_restart() {
   echo "PASS: real reconnect after abrupt Server loss and new Server on same port"
 }
 
-# Original commands are built; existing scripts/example-smoke.sh stays unchanged.
+# Original commands are built; existing scripts/ci/example-smoke.sh stays unchanged.
 run_pair config server-config client-config
 run_pair config-json server-config client-config
 run_pair concurrent server-concurrency client-concurrent

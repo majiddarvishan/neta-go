@@ -23,7 +23,7 @@ For a short advisory snapshot on an unqualified workstation:
 
 ```bash
 make qa005-report
-bash scripts/qa005_report.sh full  # all 24 selected workloads; advisory only
+bash scripts/phaseq/qa005_report.sh full  # all 24 selected workloads; advisory only
 go test -run '^$' -bench '^BenchmarkPendingDeadlineScan$' -benchmem -count=3 -cpu=1,4
 go test -run '^$' -bench '^BenchmarkPendingDeadlineDetection$' -benchtime=1200x -benchmem -count=3 -cpu=4
 ```
@@ -31,9 +31,9 @@ go test -run '^$' -bench '^BenchmarkPendingDeadlineDetection$' -benchtime=1200x 
 For the owner-approved stable reference machine, use two separate checked-out exact-SHA source trees (baseline and candidate), equivalent toolchain and host:
 
 ```bash
-bash scripts/qa005_qualify.sh /path/to/baseline /path/to/candidate /path/to/output core
-bash scripts/qa005_qualify.sh /path/to/baseline /path/to/candidate /path/to/output-full full
-bash scripts/qa005_qualify.sh /path/to/baseline /path/to/candidate /path/to/output-deadline qa004
+bash scripts/phaseq/qa005_qualify.sh /path/to/baseline /path/to/candidate /path/to/output core
+bash scripts/phaseq/qa005_qualify.sh /path/to/baseline /path/to/candidate /path/to/output-full full
+bash scripts/phaseq/qa005_qualify.sh /path/to/baseline /path/to/candidate /path/to/output-deadline qa004
 ```
 
 Each mode alternates baseline/candidate order across **10 matched pairs**, captures environment metadata and a JSON statistical report. The qa004 mode compares the five actual *terminal-settlement detection* P99 cases with the separately approved **15% relative threshold**; it uses at least 1,200 observations per population in each run. The Core and Full modes use their own distinct traffic metrics; they never demand QA-004 timing measurements inside unrelated QA-005 cases.
@@ -49,10 +49,10 @@ Preflight rejects a baseline or candidate without identical `qa005_qualification
 The owner can evaluate repeatability on a Linux workstation **without** selecting or approving a historical performance baseline:
 
 ```bash
-bash scripts/qa005_noise_probe.sh core
+bash scripts/phaseq/qa005_noise_probe.sh core
 # Optional, slower and independent:
-# bash scripts/qa005_noise_probe.sh full
-# bash scripts/qa005_noise_probe.sh qa004
+# bash scripts/phaseq/qa005_noise_probe.sh full
+# bash scripts/phaseq/qa005_noise_probe.sh qa004
 ```
 
 The probe requires a clean tracked source tree and no untracked Go files. It uses the exact current SHA to create **two isolated detached Git worktrees** in temporary storage, runs ten alternated A/A pairs (identical code on both sides) through the existing comparator, records CPU governor, CPU/load, RAM, pressure and swap activity counters before and after, removes the temporary worktrees, and emits **one .tar.gz evidence bundle** under `artifacts/qa005-noise-probe/`. It does not fetch/push, switch the owner's branch, overwrite a benchmark baseline, modify production source or invoke GitHub Actions. Upload the file named by `SEND THIS ONE FILE:` for review.
@@ -79,7 +79,7 @@ Owner-uploaded archive: `aa-core-20261118T150600Z-1846220.tar.gz`. Source SHA on
 
 **Host-condition observations:** All 12 logical CPUs reported `powersave` scaling governor; memory ~31 GiB, about 7.2 GiB swap allocated both before and after. Between the two system snapshots, `pswpin` increased by only 6 and `pswpout` by 0; this does **not** establish active swap thrashing. CPU PSI `some` ~3% at start and lower at end, plus nonzero I/O PSI; simultaneous CPU governor/load/thermal or scheduler interference may contribute, but cannot be attributed conclusively without repeated controlled runs.
 
-**Next diagnostic, not a decision:** run the same A/A Core protocol with a longer per-benchmark duration while holding source SHA/host otherwise stable. For Core or Full only, `NETA_QA005_BENCHTIME=1s bash scripts/qa005_noise_probe.sh core` is supported by a **new optional qualification-runner override** (commit `24c057c85c113dc248263ae8e38957469e6cd9a6`); default remains 250ms. The runner records the new effective duration in metadata, making a 1s dataset explicitly non-interchangeable with prior 250ms A/A evidence. QA-004 retains fixed 1200x samples and rejects this override. Collect before/after machine telemetry again. Neither an A/A improvement nor a 1s probe automatically approves the reference environment.
+**Next diagnostic, not a decision:** run the same A/A Core protocol with a longer per-benchmark duration while holding source SHA/host otherwise stable. For Core or Full only, `NETA_QA005_BENCHTIME=1s bash scripts/phaseq/qa005_noise_probe.sh core` is supported by a **new optional qualification-runner override** (commit `24c057c85c113dc248263ae8e38957469e6cd9a6`); default remains 250ms. The runner records the new effective duration in metadata, making a 1s dataset explicitly non-interchangeable with prior 250ms A/A evidence. QA-004 retains fixed 1200x samples and rejects this override. Collect before/after machine telemetry again. Neither an A/A improvement nor a 1s probe automatically approves the reference environment.
 ## Second owner-local A/A Core probe: 1s vs 250ms (2026-11-18)
 
 Uploaded evidence: `aa-core-20261118T152119Z-1872550.tar.gz` (new, **1s**) and `aa-core-20261118T150600Z-1846220.tar.gz` (prior, **250ms**). Both complete 10 paired baseline/candidate runs with 8 Core cases, a total of 160 benchmark rows per archive, matching environment metadata within each probe, exact scenario matrix, and **identical code SHA on both sides of each A/A probe**. The previous A/A source SHA was `a6c2b1373e01b716bf8bf8f89d71abe0708630fe`, the 1s probe SHA `193d9c2e58e021319a92b4abb37cce69d8074dc1`, but their benchmark-fixture SHA-256 is **identical** (`6a3adf62a50508f5c5aef8ac6e062176523d20e9fae95c11e225bf1e1e937172`). The changed code between these revisions consists of tooling/docs, not the production performance workload.
@@ -108,7 +108,7 @@ Across these eight scenarios, mean sample P99 CV decreased from about **23.5%** 
 
 1s probe host telemetry: i5-12400, 12 logical CPUs, Go 1.27.0, `powersave` scaling governor. 1-minute load averages before/after ~1.73/4.94, CPU PSI `some avg10` ~2.67%/1.01%, I/O PSI `some avg10` ~0.78%/0.77%, `pswpin` +124 and `pswpout` +0, swap used ~7.2 GiB. A nonzero swap-in delta does not by itself prove sustained thrashing; governor, changing load and host contention may influence measurements but causation is unverified.
 
-**Next:** Evaluate QA-004 separately using `bash scripts/qa005_noise_probe.sh qa004` on the owner's workstation. This invokes the fixed `1200x` terminal-settlement P99 benchmark for five synthetic populations with 10 alternating A/A pairs and produces a single tarball. Do **not** set `NETA_QA005_BENCHTIME` for `qa004`; the runner intentionally rejects the override. Keep the Performance Gate DISABLED, reference machine NOT APPROVED and QA-004/QA-005 OPEN pending a valid cross-version baseline, retained-attributed memory method and absolute limits.
+**Next:** Evaluate QA-004 separately using `bash scripts/phaseq/qa005_noise_probe.sh qa004` on the owner's workstation. This invokes the fixed `1200x` terminal-settlement P99 benchmark for five synthetic populations with 10 alternating A/A pairs and produces a single tarball. Do **not** set `NETA_QA005_BENCHTIME` for `qa004`; the runner intentionally rejects the override. Keep the Performance Gate DISABLED, reference machine NOT APPROVED and QA-004/QA-005 OPEN pending a valid cross-version baseline, retained-attributed memory method and absolute limits.
 ## Owner-local QA-004 A/A noise probe (2026-11-18; independent 10-pair detection)
 
 Uploaded evidence: `aa-qa004-20261118T202222Z-2358305.tar.gz`. Both worktrees were **identical exact SHA** `ff38ceb29107fa156e0f87555f59bc6a5fa393d9`, Go 1.27.0, linux/amd64, Intel i5-12400. Mode `qa004`, workload configuration `loopback-1200x-cpu4-qa004`, matching harness digest `3ca4f929f3bd73004159d607ff02e60011dd2ac83ef190a3f932de3086f5d7bf`, machine marker `local-aa-probe`. All **10 alternating pairs**, **20 individual process logs**, and **5 benchmark cases/log** completed `PASS`: 100 selected benchmark-case rows, exactly 1,200 true terminal-settlement samples per row = **120,000** samples overall. The complete benchmark matrix and machine metadata validated.
@@ -130,7 +130,7 @@ Host snapshot before/after: CPU frequency governor `powersave` on all 12 logical
 
 The owner selected **Option A**: use the **current** implementation as the starting **source-code** reference for measuring future changes, instead of reconstructing a benchmark comparison with historical `main`.
 
-**Exact immutable source commit:** `9b7b2318f73d173a99d22489042f84f8ce58b745` on `feature/qa004-qa005-qa007-implementation-2026-11-18`. The branch name may advance, so pin the SHA, not `HEAD`. A machine-readable **source-anchor** record is available at [`qa004-qa005-source-v1.json`](performance-baselines/qa004-qa005-source-v1.json). This is *not* the numerical `--approved-manifest` expected by `scripts/qa005_compare.py` and has no baseline log digest.
+**Exact immutable source commit:** `9b7b2318f73d173a99d22489042f84f8ce58b745` on `feature/qa004-qa005-qa007-implementation-2026-11-18`. The branch name may advance, so pin the SHA, not `HEAD`. A machine-readable **source-anchor** record is available at [`qa004-qa005-source-v1.json`](performance-baselines/qa004-qa005-source-v1.json). This is *not* the numerical `--approved-manifest` expected by `scripts/phaseq/qa005_compare.py` and has no baseline log digest.
 
 **Future qualified comparison (not yet run):** use one clean, detached checkout at that exact source SHA and a second at a future candidate SHA, with bit-identical test workload fixtures and compatible instrumentation; match the host, Go version, settings and measurement duration. Run ten alternating matched pairs for QA-004/Core/Full on the owner-reviewed reference environment, capture and preserve logs with SHA-256, include a valid attributable retained-memory metric and apply only separately owner-approved absolute SLA/zero-baseline policies. Previously collected A/A metrics characterize noise; they must not be treated as historical code-regression evidence.
 
@@ -141,15 +141,15 @@ After owner approval of the **source anchor only** (`QA004-QA005-SOURCE-V1`, exa
 
 ```bash
 git pull --ff-only
-bash -n scripts/qa005_baseline_capture.sh
-bash scripts/qa005_baseline_capture.sh
+bash -n scripts/phaseq/qa005_baseline_capture.sh
+bash scripts/phaseq/qa005_baseline_capture.sh
 ```
 
 Runs on Linux from a clean checkout with `git`, `go`, `python3` and `tar`. It reads the approved source-anchor JSON, then creates a **temporary detached worktree at that exact historical SHA** (not the moving branch HEAD). It executes **10 independent runs per mode**: QA-005 8 Core workloads and 24 Full workloads with default **1s** benchmark samples (the better-observed A/A diagnostic duration), plus QA-004 five P99 terminal-settlement scenarios with fixed **1200x** samples; full means 8 Core + 16 additional Full cases. An optional `NETA_QA005_BENCHTIME=250ms|500ms|1s|2s` changes only the traffic modes; QA-004 retains 1200x.
 
 The collector records the exact Go/host settings, source SHA, benchmark-fixture digest, ordered SHA-256 of ten raw logs for each mode, original run logs, run durations, case medians/ranges/sample CV, host-load/PSI/governor/swap snapshots, and one tarball in `artifacts/qa005-reference-capture/`. Per-mode outputs are in `<mode>/baseline/{01..10}.log`, `<mode>/baseline/environment.json`, `<mode>/statistics.json`, and `<mode>/DRAFT-NOT-APPROVED.json`. The draft includes **`owner_approved=false`** and must never be hand-edited to true or promoted without owner review. A source-only selection does **not** approve the machine, numeric values, absolute SLAs, attributable retained-memory metric or mandatory performance gate.
 
-**Important statistical boundary:** the ten stored single-source observations are a candidate *reference profile*, not ten interleaved **cross-version** matched pairs. A future real regression assessment must run `scripts/qa005_qualify.sh` on both the pinned source SHA and a future candidate SHA with **matching benchmark fixture bytes**, toolchain, workload configuration and host, producing ten new alternating baseline/candidate pairs and a **separate, freshly reviewed numerical approval manifest**. A draft digest from the single-source capture cannot be copied into a new paired comparison because its ordered baseline logs will differ. These 1s data must not be compared numerically with 250ms evidence as though they were the same workload.
+**Important statistical boundary:** the ten stored single-source observations are a candidate *reference profile*, not ten interleaved **cross-version** matched pairs. A future real regression assessment must run `scripts/phaseq/qa005_qualify.sh` on both the pinned source SHA and a future candidate SHA with **matching benchmark fixture bytes**, toolchain, workload configuration and host, producing ten new alternating baseline/candidate pairs and a **separate, freshly reviewed numerical approval manifest**. A draft digest from the single-source capture cannot be copied into a new paired comparison because its ordered baseline logs will differ. These 1s data must not be compared numerically with 250ms evidence as though they were the same workload.
 
 **Fail-closed:** if any mandatory benchmark scenario is missing or substituted, fewer than 1200 QA-004 detections are recorded, CPU/op evidence is absent, a capacity rejection is observed or a tracked owner-resource end counter is nonzero, the respective mode is `FAIL` (with logs retained). Temporary worktrees are cleaned and the collector attempts to package one tarball even on error. This collection script has not yet been run on the owner's workstation; its status is **PREPARED / AWAITING LOCAL EVIDENCE**. The owner's earlier successful 30-minute soak is distinct historical correctness/stability evidence and is not represented as a new run.
 ## Statistical acceptance and baseline custody
@@ -198,7 +198,7 @@ At `629772e238a89110009c9596b61f02c67596c945`, [Actions 44426946019](https://git
 
 V7 adds an overlay-only Server admission generation under Server.mu, atomically snapshotted with the frozen owner set: a Server Session admitted and removed entirely between ticks is now detected and rejects validity. Original `types.go`, `server_lifecycle.go`, source-V1 SHA `9b7b2318f73d173a99d22489042f84f8ce58b745`, historic 370 archived rows and production Go code remain unchanged. [Actions 44486113768](https://github.com/majiddarvishan/neta-go/actions/runs/44486113768) PASS three jobs and separately audited optional lifecycle + source parity (9 Python + 10 Go -race + 4 Python compatibility tests). Historical green workflows [44485521207](https://github.com/majiddarvishan/neta-go/actions/runs/44485521207) and [44485822929](https://github.com/majiddarvishan/neta-go/actions/runs/44485822929) had **failing optional V7 stages** and were corrected with two independent commits. Full attributed retained memory still INCONCLUSIVE.
 
-MEM-005 adds `scripts/qa005_overhead_advisory.py` and an advisory same-source three-mode Core RR 64B 25x smoke: no overlay, overlay Sampler OFF, overlay Sampler ON. [Actions 44486737303](https://github.com/majiddarvishan/neta-go/actions/runs/44486737303) verifies all jobs and optional stage, 5 Python tests, raw log hashes, exact Go scenario identity, 25 iterations each, compiler version and original/effective overlay identity. Observed 37486 / 41786 / 35932 ns/op respectively. **Single hosted-runner observations cannot establish instrumentation overhead direction, confidence or acceptability.** No numerical conclusion or new SLA may be derived; the required stable Go 1.27 owner reference, 10 paired Core measurements, 30m stability, sample density thresholds and full 24 matrix remain OPEN. First [44486575046](https://github.com/majiddarvishan/neta-go/actions/runs/44486575046) failed YAML before any job; corrected independently at fbadb551. MEM-004/005/006 and QA-004/005 remain OPEN, QA-007 CLOSED; Gate DISABLED.
+MEM-005 adds `scripts/phaseq/qa005_overhead_advisory.py` and an advisory same-source three-mode Core RR 64B 25x smoke: no overlay, overlay Sampler OFF, overlay Sampler ON. [Actions 44486737303](https://github.com/majiddarvishan/neta-go/actions/runs/44486737303) verifies all jobs and optional stage, 5 Python tests, raw log hashes, exact Go scenario identity, 25 iterations each, compiler version and original/effective overlay identity. Observed 37486 / 41786 / 35932 ns/op respectively. **Single hosted-runner observations cannot establish instrumentation overhead direction, confidence or acceptability.** No numerical conclusion or new SLA may be derived; the required stable Go 1.27 owner reference, 10 paired Core measurements, 30m stability, sample density thresholds and full 24 matrix remain OPEN. First [44486575046](https://github.com/majiddarvishan/neta-go/actions/runs/44486575046) failed YAML before any job; corrected independently at fbadb551. MEM-004/005/006 and QA-004/005 remain OPEN, QA-007 CLOSED; Gate DISABLED.
 
 
 ## QA-005 MEM-004G V8–V9 partial owned-buffer integrity (2026-11-19)

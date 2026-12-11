@@ -6,8 +6,8 @@ on:
   pull_request:
     types: [opened, reopened, synchronize, closed]
     paths:
-      - 'scripts/phase-q-cor01.sh'
-      - 'scripts/phase-q-peer-router-smoke.sh'
+      - 'scripts/phaseq/phase-q-cor01.sh'
+      - 'scripts/phaseq/phase-q-peer-router-smoke.sh'
       - '.github/workflows/phase-q-cor01.yml'
   workflow_dispatch:
 
@@ -47,7 +47,7 @@ jobs:
       - name: Execute bounded Q-COR-01 on released source
         shell: bash
         run: |
-          bash scripts/phase-q-cor01.sh \
+          bash scripts/phaseq/phase-q-cor01.sh \
             "$RUNNER_TEMP/neta-v1-release" \
             "$GITHUB_WORKSPACE/artifacts/phase-q-cor01"
 

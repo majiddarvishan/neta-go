@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exact-release, bounded CLI smoke for both generic Peer Router commands.
-# Usage: bash scripts/phase-q-peer-router-smoke.sh <compiled-bin-dir> <artifacts>
+# Usage: bash scripts/phaseq/phase-q-peer-router-smoke.sh <compiled-bin-dir> <artifacts>
 set -Eeuo pipefail
 if (( $# != 2 )); then
   echo "Usage: phase-q-peer-router-smoke.sh <bin-dir> <artifacts>" >&2

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Local, draft-only numeric reference capture. NEVER approves a baseline/gate.
-# bash scripts/qa005_baseline_capture.sh [all|core|full|qa004]
+# bash scripts/phaseq/qa005_baseline_capture.sh [all|core|full|qa004]
 set -Eeuo pipefail
-ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$ROOT"
 umask 077
 # The offline stats validator imports qa005_compare.py from the temporary
@@ -204,7 +204,10 @@ PY
             echo "Benchmark failed: $mode/$log.log" >&2; return 1
         fi
     done
-    python3 -B - "$SOURCE/scripts/qa005_compare.py" "$OUT/$mode" "$mode" "$ANCHOR" <<'PY'
+    # SOURCE may use the flat (<= v1.1.0) or grouped scripts/ layout.
+    local comparator="$SOURCE/scripts/phaseq/qa005_compare.py"
+    [[ -f "$comparator" ]] || comparator="$SOURCE/scripts/qa005_compare.py"
+    python3 -B - "$comparator" "$OUT/$mode" "$mode" "$ANCHOR" <<'PY'
 import hashlib,importlib.util,json,pathlib,statistics,sys
 spec=importlib.util.spec_from_file_location("neta_comparator",sys.argv[1])
 mod=importlib.util.module_from_spec(spec)

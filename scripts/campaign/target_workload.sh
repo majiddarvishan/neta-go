@@ -8,14 +8,14 @@
 # limit raised to 512 (default 128; in-flight ≈ rate × latency).
 #
 # Usage (repository root, on the dedicated server):
-#   bash scripts/target_workload.sh
+#   bash scripts/campaign/target_workload.sh
 #
 # Tunables: NETA_TARGET_RATE, NETA_TARGET_PAYLOAD, NETA_TARGET_SECONDS,
 # NETA_TARGET_SESSIONS, NETA_TARGET_BUDGET_US (see target_workload_test.go).
 # Output: artifacts/target-workload/target-<UTC>-<sha>.md
 set -uo pipefail
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 GO_BIN="${GO:-go}"
 SHA="$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"

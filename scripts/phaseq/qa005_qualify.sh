@@ -145,7 +145,10 @@ args=()
 if [[ -n "${NETA_QA005_APPROVED_MANIFEST:-}" ]]; then
     args=(--approved-manifest "$NETA_QA005_APPROVED_MANIFEST")
 fi
-python3 "$CANDIDATE/scripts/qa005_compare.py" \
+# The candidate may be a checkout with the flat (<= v1.1.0) or grouped scripts/ layout.
+COMPARATOR="$CANDIDATE/scripts/phaseq/qa005_compare.py"
+[[ -f "$COMPARATOR" ]] || COMPARATOR="$CANDIDATE/scripts/qa005_compare.py"
+python3 "$COMPARATOR" \
     --baseline "$OUTPUT/baseline" --candidate "$OUTPUT/candidate" \
     --output "$OUTPUT/comparison.json" "${args[@]}"
 echo "Report-only comparison: $OUTPUT/comparison.json"

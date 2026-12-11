@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Advisory CI-safe one-pass snapshot (not a ten-pair qualification).
 set -Eeuo pipefail
-ROOT="$(cd -- "$(dirname -- "$BASH_SOURCE")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "$BASH_SOURCE")/../.." && pwd)"
 MODE="${1:-core}"
 SELECTOR='^BenchmarkQA005Qualification/Core/'
 if [[ "$MODE" == full ]]; then

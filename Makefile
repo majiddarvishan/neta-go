@@ -14,25 +14,25 @@ help:
 	@echo "  make qa005-report - report-only Core QA-005 qualification snapshot"
 
 check:
-	@GO="$(GO)" bash scripts/ci-check.sh check
+	@GO="$(GO)" bash scripts/ci/ci-check.sh check
 
 race:
-	@GO="$(GO)" bash scripts/ci-check.sh race
+	@GO="$(GO)" bash scripts/ci/ci-check.sh race
 
 verify:
-	@GO="$(GO)" bash scripts/ci-check.sh verify
+	@GO="$(GO)" bash scripts/ci/ci-check.sh verify
 
 perf-smoke:
-	@GO="$(GO)" bash scripts/performance.sh smoke
+	@GO="$(GO)" bash scripts/ci/performance.sh smoke
 
 benchmark:
-	@GO="$(GO)" bash scripts/performance.sh full
+	@GO="$(GO)" bash scripts/ci/performance.sh full
 
 smoke:
-	@GO="$(GO)" ARTIFACT_DIR="$${ARTIFACT_DIR:-artifacts/smoke}" bash scripts/example-smoke.sh
+	@GO="$(GO)" ARTIFACT_DIR="$${ARTIFACT_DIR:-artifacts/smoke}" bash scripts/ci/example-smoke.sh
 
 soak:
-	@GO="$(GO)" bash scripts/performance.sh soak
+	@GO="$(GO)" bash scripts/ci/performance.sh soak
 
 qa005-report:
-	@bash scripts/qa005_report.sh
+	@bash scripts/phaseq/qa005_report.sh

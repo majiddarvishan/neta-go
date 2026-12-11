@@ -2,16 +2,16 @@
 # Single-command LOCAL final validation for neta-go. No GitHub calls, PR,
 # merge, tag, release or baseline promotion. All results in ONE .tar.gz.
 set -uo pipefail
-ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)" || exit 2
+ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd)" || exit 2
 cd "$ROOT" || exit 2
 umask 077
 if [[ $# == 1 && "$1" == "--help" ]]; then
-    echo "Usage: bash scripts/local-final-validation.sh"
+    echo "Usage: bash scripts/ci/local-final-validation.sh"
     echo "Runs local Go/race, C++ wire, QA-004/005 and 30m soak."
     echo "Writes ONE evidence bundle under artifacts/local-final-validation/."
     exit 0
 fi
-if (( $# != 0 )); then echo "Usage: bash scripts/local-final-validation.sh" >&2; exit 2; fi
+if (( $# != 0 )); then echo "Usage: bash scripts/ci/local-final-validation.sh" >&2; exit 2; fi
 
 BASE="$ROOT/artifacts/local-final-validation"
 ID="run-$(date -u +%Y%m%dT%H%M%SZ)-$$"
@@ -147,9 +147,9 @@ cpp_wire() {
     go test -count=1 ./internal/wire
 }
 comparator() {
-    bash -n scripts/local-final-validation.sh \
-        scripts/qa005_report.sh scripts/qa005_qualify.sh
-    python3 -m unittest discover -s scripts -p test_qa005_compare.py -v
+    bash -n scripts/ci/local-final-validation.sh \
+        scripts/phaseq/qa005_report.sh scripts/phaseq/qa005_qualify.sh
+    python3 -m unittest discover -s scripts/phaseq -p test_qa005_compare.py -v
 }
 scan() {
     go test -run '^$' -bench '^BenchmarkPendingDeadlineScan$' \
@@ -161,8 +161,8 @@ detection() {
         -benchtime=1200x -benchmem -count=1 -cpu=4 \
         -cpuprofile="$DIR/qa004-detection-cpu.pprof" -timeout=20m
 }
-qa005_core() { ARTIFACT_DIR="$DIR/qa005-core" bash scripts/qa005_report.sh core; }
-qa005_full() { ARTIFACT_DIR="$DIR/qa005-full" bash scripts/qa005_report.sh full; }
+qa005_core() { ARTIFACT_DIR="$DIR/qa005-core" bash scripts/phaseq/qa005_report.sh core; }
+qa005_full() { ARTIFACT_DIR="$DIR/qa005-full" bash scripts/phaseq/qa005_report.sh full; }
 soak_30m() {
     NETA_SOAK_SECONDS=1800 go test -count=1 -run '^TestMemoryStabilitySoak$' \
         -timeout=34m -v

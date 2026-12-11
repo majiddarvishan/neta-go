@@ -3,7 +3,7 @@
 # This script runs as a child process and does not change the caller's shell.
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "$BASH_SOURCE")/.." && pwd)"
+ROOT_DIR="$(cd -- "$(dirname -- "$BASH_SOURCE")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 GO_BIN="$(printenv GO 2>/dev/null || true)"
@@ -119,7 +119,7 @@ case "$MODE" in
         race_check
         ;;
     *)
-        echo "Usage: bash scripts/ci-check.sh {format|vet|test|race|check|verify}"
+        echo "Usage: bash scripts/ci/ci-check.sh {format|vet|test|race|check|verify}"
         exit 2
         ;;
 esac

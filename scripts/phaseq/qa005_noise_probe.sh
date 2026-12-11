@@ -4,11 +4,11 @@
 # regression baseline, owner approval, release gate or SLA qualification.
 set -Eeuo pipefail
 
-ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+ROOT="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$ROOT"
 umask 077
 if (( $# > 1 )); then
-    echo "Usage: bash scripts/qa005_noise_probe.sh [core|full|qa004]" >&2
+    echo "Usage: bash scripts/phaseq/qa005_noise_probe.sh [core|full|qa004]" >&2
     exit 2
 fi
 MODE="core"
@@ -158,7 +158,7 @@ ADDED_CANDIDATE=1
 unset NETA_QA005_APPROVED_MANIFEST
 export NETA_QA005_REFERENCE_MACHINE="local-aa-probe"
 echo "Running 10 paired alternating $MODE benchmark sets locally."
-bash "$ROOT/scripts/qa005_qualify.sh" \
+bash "$ROOT/scripts/phaseq/qa005_qualify.sh" \
     "$BASELINE" "$CANDIDATE" "$OUT/paired" "$MODE" \
     2>&1 | tee "$OUT/pairing-run.log"
 capture_environment "$OUT/system-after.txt"

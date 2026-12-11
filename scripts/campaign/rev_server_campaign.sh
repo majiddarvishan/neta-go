@@ -7,7 +7,7 @@
 # do not approve an SLA/baseline or enable the Performance Gate.
 #
 # Usage (from the repository root):
-#   bash scripts/rev_server_campaign.sh
+#   bash scripts/campaign/rev_server_campaign.sh
 #
 # Tunables (environment variables):
 #   NETA_CAMPAIGN_CPUS       -cpu list            (default: 1,2,4,8,16 capped at nproc)
@@ -21,7 +21,7 @@
 # Each step records its exit code; a failing step does not stop the campaign.
 set -Euo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 GO_BIN="${GO:-go}"
 command -v "$GO_BIN" >/dev/null 2>&1 || { echo "ERROR: Go not found: $GO_BIN" >&2; exit 127; }
@@ -145,10 +145,10 @@ step "gofmt" gofmt.txt bash -c 'out="$(gofmt -l .)"; echo "$out"; test -z "$out"
 step "go vet" vet.txt "$GO_BIN" vet ./...
 step "unit tests" unit.txt "$GO_BIN" test -count=1 ./...
 step "race tests x$RACE_COUNT" race.txt "$GO_BIN" test -race -count="$RACE_COUNT" -timeout=60m ./...
-step "phase Q python tooling" python.txt python3 -B -m unittest discover -s scripts -p 'test_qa005_*.py'
+step "phase Q python tooling" python.txt python3 -B -m unittest discover -s scripts/phaseq -p 'test_qa005_*.py'
 OVERLAY_DIR="$(mktemp -d)/qa005-owned"
 step "phase Q owned-buffer overlay (generate)" overlay-manifest.txt \
-    python3 -B scripts/qa005_owned_buffers_overlay.py --source "$ROOT_DIR" --output "$OVERLAY_DIR"
+    python3 -B scripts/phaseq/qa005_owned_buffers_overlay.py --source "$ROOT_DIR" --output "$OVERLAY_DIR"
 step "phase Q owned-buffer overlay (race x3)" overlay-race.txt \
     env GOMAXPROCS=2 "$GO_BIN" test -overlay "$OVERLAY_DIR/overlay.json" -race -count=3 -timeout=20m -run '^TestQA005OwnedOverlay' -v .
 rm -rf "$(dirname "$OVERLAY_DIR")"

@@ -2,7 +2,7 @@
 # Repeatable performance workloads shared by local runs and GitHub Actions.
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd -- "$(dirname -- "$BASH_SOURCE")/.." && pwd)"
+ROOT_DIR="$(cd -- "$(dirname -- "$BASH_SOURCE")/../.." && pwd)"
 cd "$ROOT_DIR"
 
 GO_BIN="$(printenv GO 2>/dev/null || true)"
@@ -200,7 +200,7 @@ case "$MODE" in
         ;;
     full) run_full ;;
     *)
-        echo "Usage: bash scripts/performance.sh {smoke|soak|full}"
+        echo "Usage: bash scripts/ci/performance.sh {smoke|soak|full}"
         exit 2
         ;;
 esac

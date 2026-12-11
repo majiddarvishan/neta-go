@@ -5,10 +5,10 @@ set -Eeuo pipefail
 umask 077
 
 if (( $# != 2 )); then
-  echo "Usage: bash scripts/phase-q-cor01.sh <v1.0.0-worktree> <artifact-dir>" >&2
+  echo "Usage: bash scripts/phaseq/phase-q-cor01.sh <v1.0.0-worktree> <artifact-dir>" >&2
   exit 2
 fi
-HARNESS_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+HARNESS_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROOT="$(cd -- "$1" && pwd)"
 mkdir -p -- "$2"
 OUT="$(cd -- "$2" && pwd)"
@@ -126,9 +126,10 @@ build_fourteen_examples() {
 
 stage verify env ARTIFACT_DIR="$OUT/verify" make verify
 stage original-smoke env ARTIFACT_DIR="$OUT/original-smoke" make smoke
+# cwd is the immutable v1.0.0 worktree, which keeps the flat scripts/ layout.
 stage phase-d-examples env ARTIFACT_DIR="$OUT/phase-d-examples" bash scripts/examples-dev-smoke.sh
 stage onrequest-qa007-race "$GO_BIN" test -race -count=2 -timeout=15m -run '^(TestClientInboundHandler|TestQA007)' ./...
 stage build-fourteen build_fourteen_examples
-stage peer-router-live bash "$HARNESS_ROOT/scripts/phase-q-peer-router-smoke.sh" "$BUILD_DIR" "$OUT"
+stage peer-router-live bash "$HARNESS_ROOT/scripts/phaseq/phase-q-peer-router-smoke.sh" "$BUILD_DIR" "$OUT"
 
 echo "Q-COR-01: all six correctness stages completed on immutable v1.0.0 source."
