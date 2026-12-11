@@ -20,5 +20,8 @@
 // it does not wait for arbitrary user callbacks.
 //
 // The public API lives in this root package. Wire codecs, transport loops,
-// callback schedulers and resource ledgers are implementation details.
+// callback schedulers and resource ledgers are implementation details in
+// internal packages; neta.go re-exports the implementation's public names.
 package neta
+
+//go:generate go run ./internal/facadegen/cmd/facadegen
