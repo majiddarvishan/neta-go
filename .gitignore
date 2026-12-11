@@ -9,3 +9,6 @@
 # Python bytecode caches
 __pycache__/
 *.pyc
+
+# example binary from `go build` in the separate custom-logger module
+/examples/custom-logger/custom-logger

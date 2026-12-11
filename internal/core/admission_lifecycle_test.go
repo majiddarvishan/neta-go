@@ -24,7 +24,7 @@ func TestQA007BindValidatorPanicClosesOnlyOffenderAndReleasesCredit(t *testing.T
 	closed := make(chan *Session, 4)
 	server := newLifecycleTestServer(t,
 		WithServerOnCloseEventCredits(1),
-		WithServerOnCloseHandler(func(session *Session, _ error) {
+		withServerSessionOnClose(func(session *Session, _ error) {
 			closed <- session
 		}),
 		WithBindValidator(func(info BindInfo) error {

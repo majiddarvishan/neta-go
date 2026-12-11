@@ -240,26 +240,27 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	var server *neta.Server // handlers run only after Start
 	opts = append(opts,
-		neta.WithServerOnBoundHandler(func(s *neta.Session) {
-			log.Printf("session bound: system_id=%q protocol_version=%d", s.SystemID(), s.ProtocolVersion())
+		neta.WithServerOnBoundHandler(func(systemID string) {
+			log.Printf("session bound: system_id=%q protocol_version=%d", systemID, protocolVersion(server, systemID))
 		}),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, r neta.Request) {
+		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
 			// A demo-only application convention; not a wire-protocol feature.
 			if bytes.HasPrefix(r.Payload, []byte("event:")) {
 				log.Printf("one-way event sequence=%d", r.Sequence)
 				return
 			}
 			payload := append([]byte("echo: "), r.Payload...)
-			if err := s.SendResponse(r.Sequence, payload, 0); err != nil {
+			if err := server.SendResponse(r, payload, 0); err != nil {
 				log.Printf("SendResponse sequence=%d: %v", r.Sequence, err)
 			}
 		}),
-		neta.WithServerOnCloseHandler(func(s *neta.Session, cause error) {
-			log.Printf("session closed: system_id=%q cause=%v", s.SystemID(), cause)
+		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
+			log.Printf("session closed: system_id=%q cause=%v", systemID, cause)
 		}),
 	)
-	server, err := neta.NewServer(opts...)
+	server, err = neta.NewServer(opts...)
 	if err != nil {
 		return fmt.Errorf("validate server config: %w", err)
 	}
@@ -286,4 +287,10 @@ func run(ctx context.Context, args []string) error {
 		}
 		return nil
 	}
+}
+
+// protocolVersion reports the negotiated protocol of a Bound connection.
+func protocolVersion(server *neta.Server, systemID string) neta.ProtocolVersion {
+	info, _ := server.Connection(systemID)
+	return info.ProtocolVersion
 }

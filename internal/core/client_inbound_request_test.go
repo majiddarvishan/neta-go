@@ -19,7 +19,7 @@ func startInboundTestPair(t *testing.T, serverOptions []ServerOption, clientOpti
 	bound := make(chan *Session, 1)
 	serverOptions = append(serverOptions,
 		WithServerListenAddress("127.0.0.1:0"),
-		WithServerOnBoundHandler(func(s *Session) { bound <- s }),
+		withServerSessionOnBound(func(s *Session) { bound <- s }),
 	)
 	server, err := NewServer(serverOptions...)
 	if err != nil {
@@ -82,7 +82,7 @@ func TestClientInboundHandlerBidirectionalRequestAndResponse(t *testing.T) {
 			clientInbound := make(chan []byte, 1)
 			_, _, serverSession, clientSession := startInboundTestPair(t,
 				[]ServerOption{
-					WithServerOnRequestHandler(func(s *Session, r Request) {
+					withServerSessionOnRequest(func(s *Session, r Request) {
 						if err := s.SendResponse(r.Sequence, append([]byte("server:"), r.Payload...), 0); err != nil {
 							t.Errorf("server SendResponse: %v", err)
 						}
@@ -141,7 +141,7 @@ func TestClientInboundHandlerNilKeepsOldIgnoreBehavior(t *testing.T) {
 	_, _, serverSession, clientSession := startInboundTestPair(t,
 		[]ServerOption{
 			WithServerSessionOptions(WithRequestTimeout(200 * time.Millisecond)),
-			WithServerOnRequestHandler(func(s *Session, r Request) {
+			withServerSessionOnRequest(func(s *Session, r Request) {
 				_ = s.SendResponse(r.Sequence, []byte("accepted"), 0)
 			}),
 		},

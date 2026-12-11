@@ -105,6 +105,14 @@ var ErrNilHandler = core.ErrNilHandler
 // ErrProtocol indicates a malformed or directionally invalid protocol operation.
 var ErrProtocol = core.ErrProtocol
 
+// ErrUnknownConnection indicates that the Server has no Bound connection
+// with the requested system ID.
+var ErrUnknownConnection = core.ErrUnknownConnection
+
+// ErrForeignRequest indicates that Server.SendResponse received a Request
+// that was not delivered by this Server's request handler.
+var ErrForeignRequest = core.ErrForeignRequest
+
 // ConfigError describes one invalid effective configuration field.
 // It unwraps to ErrInvalidConfig, so callers can use errors.Is.
 type ConfigError = core.ConfigError
@@ -283,19 +291,24 @@ func WithBindValidator(validator BindValidator) ServerOption {
 	return core.WithBindValidator(validator)
 }
 
-// WithServerOnBoundHandler sets the callback invoked when an accepted Server Session becomes Bound.
-func WithServerOnBoundHandler(handler OnBoundHandler) ServerOption {
+// WithServerOnBoundHandler sets the callback invoked when an accepted connection becomes Bound.
+// The handler receives the system ID the peer presented in Bind.
+func WithServerOnBoundHandler(handler ServerBoundHandler) ServerOption {
 	return core.WithServerOnBoundHandler(handler)
 }
 
-// WithServerOnRequestHandler sets the inbound Application Request callback. Per-Session concurrency is configured with WithApplicationCallbackConcurrency.
-func WithServerOnRequestHandler(handler OnRequestHandler) ServerOption {
+// WithServerOnRequestHandler sets the inbound Application Request callback. The handler receives
+// the peer's system ID; answer with Server.SendResponse(req, ...), now or later from any goroutine.
+// Per-connection concurrency is configured with WithApplicationCallbackConcurrency.
+func WithServerOnRequestHandler(handler ServerRequestHandler) ServerOption {
 	return core.WithServerOnRequestHandler(handler)
 }
 
-// WithServerOnCloseHandler configures an OnClose callback after Session Done.
+// WithServerOnCloseHandler configures an OnClose callback after a connection has fully closed.
+// The handler receives the connection's system ID (empty if it closed before Bind), the cause
+// and the final callback-panic diagnostics of the connection.
 // Eligible Session admission is rejected if no owner OnClose credit is free.
-func WithServerOnCloseHandler(handler OnCloseHandler) ServerOption {
+func WithServerOnCloseHandler(handler ServerCloseHandler) ServerOption {
 	return core.WithServerOnCloseHandler(handler)
 }
 
@@ -536,6 +549,27 @@ func WithServerLogger(logger Logger) ServerOption {
 func NewServer(options ...ServerOption) (*Server, error) {
 	return core.NewServer(options...)
 }
+
+// ---- server_api.go ----
+
+// ServerBoundHandler is called after an accepted connection completed Bind.
+// systemID is the identity the peer presented and the key for every
+// Server send method.
+type ServerBoundHandler = core.ServerBoundHandler
+
+// ServerRequestHandler handles an inbound Application Request. Answer it with
+// Server.SendResponse(req, payload, status), either before returning or later
+// from any goroutine.
+type ServerRequestHandler = core.ServerRequestHandler
+
+// ServerCloseHandler is called after a connection has fully closed. systemID
+// is empty when the connection closed before completing Bind. diagnostics is
+// the connection's final callback-panic snapshot; it is no longer available
+// from the Server once the connection has closed.
+type ServerCloseHandler = core.ServerCloseHandler
+
+// ConnectionInfo is a read-only snapshot of one Bound connection.
+type ConnectionInfo = core.ConnectionInfo
 
 // ---- session_internal.go ----
 

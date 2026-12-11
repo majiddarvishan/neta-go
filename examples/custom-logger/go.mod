@@ -4,7 +4,7 @@ go 1.23
 
 require (
 	github.com/majiddarvishan/fluxlog v0.3.2
-	github.com/majiddarvishan/neta-go v1.0.0
+	github.com/majiddarvishan/neta-go v1.1.0
 	github.com/rs/zerolog v1.35.1
 )
 

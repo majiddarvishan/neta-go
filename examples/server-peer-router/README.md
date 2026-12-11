@@ -1,6 +1,6 @@
 # Multi-peer TCP routing example
 
-A generic `neta-go` Server that combines strict JSON/CLI configuration, bounded callback workers and queues, and a synchronized registry of multiple concurrently Bound Client Sessions.
+A generic `neta-go` Server that combines strict JSON/CLI configuration, bounded callback workers and queues, and a registry that maps configured peers to the Bind SystemIDs of concurrently Bound Clients.
 
 ## Overview
 
@@ -44,7 +44,7 @@ See [the example JSON](../config/server-peer-router.json). It has two explicitly
 
 A Bind label is a short, unique transport identity (V1 max 19 bytes; V2 max 20). The demo validator rejects unknown labels and unidirectional binds. **It is not authentication.** Real applications must enforce their own identity, authorization, peer lifecycle and application protocol. The routing table is immutable until restart; there is no hot reload.
 
-The Registry removes a peer on OnClose only if that callback still refers to the registered Session, so late old callbacks cannot invalidate a newer generation. Connection loss does not trigger a business replay. Resource limits apply to connection admission, queued frames, workers and in-flight outgoing Requests.
+The Registry keeps no connection state: it asks `server.Connection(systemID)` whether a peer is Bound and sends with `server.SendRequest(systemID, …)`, so a late OnClose of an old connection cannot hide a newer one. Connection loss does not trigger a business replay. Resource limits apply to connection admission, queued frames, workers and in-flight outgoing Requests.
 
 ## Tests
 

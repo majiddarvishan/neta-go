@@ -67,7 +67,8 @@ func run(args []string) error {
 	default:
 		return fmt.Errorf("unknown protocol %q: choose v1 or v2", *version)
 	}
-	server, err := neta.NewServer(
+	var server *neta.Server // handlers run only after Start
+	server, err = neta.NewServer(
 		neta.WithServerListenAddress(*listen),
 		neta.WithServerSessionOptions(neta.WithProtocolVersion(selected)),
 		neta.WithBindValidator(func(info neta.BindInfo) error {
@@ -81,22 +82,22 @@ func run(args []string) error {
 			// this callback does not override its admission ledger.
 			return nil
 		}),
-		neta.WithServerOnCloseHandler(func(s *neta.Session, cause error) {
+		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
 			if errors.Is(cause, neta.ErrBindRejected) {
 				log.Printf("Bind rejected by admission (duplicate identity or capacity)")
 			} else {
 				log.Printf("Session closed: cause=%v", cause)
 			}
 		}),
-		neta.WithServerOnBoundHandler(func(s *neta.Session) {
-			log.Printf("Bound: system_id=%q protocol=%d", s.SystemID(), s.ProtocolVersion())
+		neta.WithServerOnBoundHandler(func(systemID string) {
+			log.Printf("Bound: system_id=%q protocol=%d", systemID, protocolVersion(server, systemID))
 		}),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, req neta.Request) {
+		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
 			if bytes.HasPrefix(req.Payload, []byte("event:")) {
 				return
 			}
 			reply := append([]byte("echo: "), req.Payload...)
-			if err := s.SendResponse(req.Sequence, reply, 0); err != nil {
+			if err := server.SendResponse(req, reply, 0); err != nil {
 				log.Printf("SendResponse: %v", err)
 			}
 		}),
@@ -126,4 +127,10 @@ func run(args []string) error {
 		}
 		return nil
 	}
+}
+
+// protocolVersion reports the negotiated protocol of a Bound connection.
+func protocolVersion(server *neta.Server, systemID string) neta.ProtocolVersion {
+	info, _ := server.Connection(systemID)
+	return info.ProtocolVersion
 }

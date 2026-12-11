@@ -16,7 +16,7 @@ func startEchoServer(t *testing.T, options ...ServerOption) *Server {
 		base = append(base, WithServerListenAddress("127.0.0.1:0"))
 	}
 	base = append(base,
-		WithServerOnRequestHandler(func(session *Session, request Request) {
+		withServerSessionOnRequest(func(session *Session, request Request) {
 			status := StatusOK
 			if string(request.Payload) == "fail" {
 				status = StatusFailed
@@ -133,7 +133,7 @@ func TestClientSendMethodsUseCurrentSession(t *testing.T) {
 
 func TestServerSessionLookup(t *testing.T) {
 	server := startEchoServer(t)
-	if _, ok := server.Session("east"); ok {
+	if _, ok := server.boundSession("east"); ok {
 		t.Fatal("unknown SystemID must not resolve")
 	}
 	answered := make(chan string, 2)
@@ -147,13 +147,13 @@ func TestServerSessionLookup(t *testing.T) {
 	connectTestClient(t, server, "west", handlerFor("west"))
 
 	deadline := time.Now().Add(5 * time.Second)
-	for len(server.Sessions()) != 2 && time.Now().Before(deadline) {
+	for len(server.boundSessions()) != 2 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := len(server.Sessions()); got != 2 {
+	if got := len(server.boundSessions()); got != 2 {
 		t.Fatalf("Sessions() = %d; want 2", got)
 	}
-	east, ok := server.Session("east")
+	east, ok := server.boundSession("east")
 	if !ok || east.SystemID() != "east" {
 		t.Fatalf("Session(east) = %v, %v", east, ok)
 	}

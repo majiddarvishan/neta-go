@@ -33,6 +33,7 @@ docs/                       API, CONFIGURATION, LIFECYCLE, PROTOCOL, PERFORMANCE
 | *(all files below are in `internal/core/`)* | |
 | `client.go`, `client_connect.go`, `client_lifecycle.go` | `NewClient`, `Connect` (dial + Bind), reconnect supervisor (full-jitter backoff, no replay), `CurrentSession`, `Stop` |
 | `server.go`, `server_lifecycle.go` | `NewServer`, `Start`/accept loop, pre-Bind admission, BindValidator slots, SystemID uniqueness maps, `Stop` |
+| `server_api.go` | v2 Server API without Session: send by SystemID, `SendResponse(req)` via hidden `Request.origin`, `Connection(s)`, `CloseConnection`/`UnbindConnection` (§96) |
 | `session.go` | public Session API: `SendRequest`, `SendNoWait`, `SendResponse`, `Unbind`, `Close`, `Done`, `Err`, `ProtocolVersion` |
 | `session_internal.go`, `session_transport.go`, `session_control.go` | Reader/Writer loops, control loop (deadlines, Enquire Link, Unbind, request timeouts), teardown |
 | `worker_scheduler.go` | owner-scoped Application / Completion / OnClose worker pools; fair round-robin between Sessions; idle retirement |

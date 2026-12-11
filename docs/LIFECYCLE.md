@@ -105,6 +105,8 @@ Use `errors.Is` for stable categories:
 | `ErrNotBound` | Operation requires a Bound Session |
 | `ErrClosing` | Session is closing and no longer accepts Application work |
 | `ErrClosed` | Client, Server or Session is terminal |
+| `ErrUnknownConnection` | Server send/lookup by SystemID found no Bound connection |
+| `ErrForeignRequest` | `Server.SendResponse` got a Request this Server did not receive |
 | `ErrQueueFull` | Outgoing Application FIFO is full |
 | `ErrCapacity` | A configured resource/admission budget is exhausted |
 | `ErrFrameTooLarge` | Frame exceeds the fixed protocol maximum |

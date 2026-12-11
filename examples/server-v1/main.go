@@ -30,6 +30,7 @@ func run(args []string) error {
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", fs.Args())
 	}
+	var server *neta.Server // handlers run only after Start
 	server, err := neta.NewServer(
 		neta.WithServerListenAddress(*listen),
 		neta.WithServerSessionOptions(neta.WithProtocolVersion(neta.ProtocolVersionV1)),
@@ -40,15 +41,15 @@ func run(args []string) error {
 			log.Printf("valid V1 Bind identity=%q", info.SystemID)
 			return nil
 		}),
-		neta.WithServerOnBoundHandler(func(s *neta.Session) {
-			log.Printf("V1 Bound system_id=%q protocol=%d", s.SystemID(), s.ProtocolVersion())
+		neta.WithServerOnBoundHandler(func(systemID string) {
+			log.Printf("V1 Bound system_id=%q protocol=%d", systemID, protocolVersion(server, systemID))
 		}),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, r neta.Request) {
+		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
 			if bytes.HasPrefix(r.Payload, []byte("event:")) {
 				return
 			}
 			data := append([]byte("echo: "), r.Payload...)
-			if err := s.SendResponse(r.Sequence, data, 0); err != nil {
+			if err := server.SendResponse(r, data, 0); err != nil {
 				log.Printf("SendResponse: %v", err)
 			}
 		}),
@@ -78,4 +79,10 @@ func run(args []string) error {
 		}
 		return nil
 	}
+}
+
+// protocolVersion reports the negotiated protocol of a Bound connection.
+func protocolVersion(server *neta.Server, systemID string) neta.ProtocolVersion {
+	info, _ := server.Connection(systemID)
+	return info.ProtocolVersion
 }

@@ -3,7 +3,7 @@
 Import path:
 
 ```go
-import "github.com/majiddarvishan/neta-go"
+import neta "github.com/majiddarvishan/neta-go"
 ```
 
 The public API is intentionally contained in the root package `neta`. Wire codecs, transport loops, worker schedulers and resource ledgers are private implementation details.
@@ -42,7 +42,33 @@ func (s *Server) Addr() net.Addr
 func (s *Server) Stop(ctx context.Context) error
 func (s *Server) AcceptDone() <-chan struct{}
 func (s *Server) AcceptErr() error
+
+func (s *Server) SendRequest(systemID string, payload []byte, completion CompletionHandler) (uint32, error)
+func (s *Server) SendRequestOwned(systemID string, payload []byte, completion CompletionHandler) (uint32, error)
+func (s *Server) SendNoWait(systemID string, payload []byte) (uint32, error)
+func (s *Server) SendNoWaitOwned(systemID string, payload []byte) (uint32, error)
+func (s *Server) Request(ctx context.Context, systemID string, payload []byte) (Response, error)
+func (s *Server) SendResponse(req Request, payload []byte, status uint8) error
+
+func (s *Server) Connection(systemID string) (ConnectionInfo, bool)
+func (s *Server) Connections() []ConnectionInfo
+func (s *Server) ConnectionDiagnostics(systemID string) (SessionDiagnostics, bool)
+func (s *Server) CloseConnection(systemID string) error
+func (s *Server) UnbindConnection(ctx context.Context, systemID string) error
 ```
+
+The Server API has no `Session` type. Every connection is addressed by the SystemID the Client
+sent in its Bind; a Server never has two Bound connections with the same SystemID.
+
+- The send methods behave like the matching Client methods on that connection. They return
+  `ErrUnknownConnection` when no Bound connection has that SystemID.
+- `SendResponse(req, …)` answers an inbound Request on **the connection that delivered it**. The
+  Request remembers its connection, so a late reply can never reach a newer connection that
+  reconnected with the same SystemID (sequence numbers restart on every connection). If that
+  connection is gone, the call returns its close cause; a Request not received by this Server
+  returns `ErrForeignRequest`.
+- `ConnectionInfo` is a read-only snapshot: `SystemID`, `RemoteAddr`, `State`, `ProtocolVersion`
+  and `Stats`.
 
 - `Start` opens the configured TCP listener and returns after the Accept loop is ready. A Server is terminal after Stop and cannot be restarted.
 - `Addr` returns the actual bound address after Start, including the selected port when listening on port zero.
@@ -52,7 +78,9 @@ func (s *Server) AcceptErr() error
 
 `AcceptDone()` closes after the listener's Accept loop exits. `AcceptErr()` reports its terminal listener failure, if any, after `AcceptDone()`; a normal Stop leaves it nil.
 
-## Session
+## Session (Client side)
+
+On the Client, `client.CurrentSession()` returns the active `*Session`; Client callbacks also receive it. The Server API never exposes it.
 
 ```go
 func (s *Session) SendRequest(payload []byte, completion CompletionHandler) (uint32, error)
@@ -113,9 +141,13 @@ at human time scales (for example once per second), not per message.
 - `Response`: matching Sequence, raw Status and owned Payload delivered to a Completion handler.
 - `BindInfo`: peer SystemID, raw BindType and RemoteAddr supplied to BindValidator.
 - `CompletionHandler`: `func(Response, error)`.
-- `OnBoundHandler`: `func(*Session)`.
-- `OnRequestHandler`: `func(*Session, Request)`.
-- `OnCloseHandler`: `func(*Session, error)`. The feature's pre-admission OnClose credit is reserved for eligible Sessions; callbacks start after `Done`, but `Done` and owner Stop do not join arbitrary user callbacks.
+- Client callbacks: `OnBoundHandler` `func(*Session)`, `OnRequestHandler` `func(*Session, Request)`,
+  `OnCloseHandler` `func(*Session, error)`.
+- Server callbacks: `ServerBoundHandler` `func(systemID string)`, `ServerRequestHandler`
+  `func(systemID string, req Request)`, `ServerCloseHandler`
+  `func(systemID string, cause error, diagnostics SessionDiagnostics)` — the close handler gets the
+  connection's final diagnostics because the connection can no longer be looked up.
+- OnClose (both sides): the feature's pre-admission OnClose credit is reserved for eligible Sessions; callbacks start after `Done`, but `Done` and owner Stop do not join arbitrary user callbacks.
 - `BindValidator`: `func(BindInfo) error`.
 
 See [Configuration](CONFIGURATION.md) for every Functional Option and its default/range, and [Lifecycle](LIFECYCLE.md) for callback, ownership, timeout and shutdown semantics.

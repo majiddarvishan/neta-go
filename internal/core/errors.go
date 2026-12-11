@@ -38,6 +38,12 @@ var (
 	ErrNilHandler = errors.New("neta: handler must not be nil")
 	// ErrProtocol indicates a malformed or directionally invalid protocol operation.
 	ErrProtocol = errors.New("neta: protocol error")
+	// ErrUnknownConnection indicates that the Server has no Bound connection
+	// with the requested system ID.
+	ErrUnknownConnection = errors.New("neta: no bound connection with this system ID")
+	// ErrForeignRequest indicates that Server.SendResponse received a Request
+	// that was not delivered by this Server's request handler.
+	ErrForeignRequest = errors.New("neta: request was not received by this server")
 )
 
 // ConfigError describes one invalid effective configuration field.

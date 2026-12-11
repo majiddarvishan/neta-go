@@ -1892,3 +1892,28 @@ Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in
 **Accepted costs:** `go doc` / pkg.go.dev show `type Session = core.Session` without the method list; `%T` and panic stacks print `core.` instead of `neta.`; tests and benchmarks now run with `./internal/core`.
 
 **Tooling:** scripts run `go test ./internal/core` for the current tree. Scripts that work on another checkout detect the layout (`internal/core/session.go` present or not): `qa005_qualify.sh` (fixture parity now ignores only the `package` clause line), `rev_server_campaign.sh` baseline (`benchstat -ignore pkg`), V20/memory overlays (`package_dir`). `qa005_baseline_capture.sh` stays as is (pinned flat-layout SOURCE-V1 anchor).
+
+## 96. v2: Session removed from the Server API; connections addressed by SystemID (2026-12-11)
+
+**Owner instruction:** "سه متد SendRequest، SendNoWait و Request با ورودی systemID رو به Server اضافه کن. بعدش session رو کامل از server حذف کن". Choices via AskUserQuestion: «حذف کامل با v2» (breaking change, module `github.com/majiddarvishan/neta-go/v2`), replies «با خود Request» (`server.SendResponse(req, payload, status)`) after the reconnect risk of `(systemID, sequence)` was explained, connection listing «اطلاعات فقط‌خواندنی» (`Connection`/`Connections`).
+
+**Change (Server only):**
+- Handlers: `ServerBoundHandler func(systemID string)`, `ServerRequestHandler func(systemID string, req Request)`, `ServerCloseHandler func(systemID string, cause error, diagnostics SessionDiagnostics)`. The close handler gets the final diagnostics (design addition: the connection can no longer be looked up when it closes).
+- Methods: `SendRequest`, `SendRequestOwned`, `SendNoWait`, `SendNoWaitOwned`, `Request(ctx, ...)` by SystemID (`ErrUnknownConnection` when not Bound); `SendResponse(req, ...)` answers on the connection that delivered `req` through an unexported `Request.origin`, so a late reply cannot reach a newer connection that reused the SystemID (sequences restart per connection); a gone connection returns its close cause, a foreign Request `ErrForeignRequest`. `Connection`, `Connections` (`ConnectionInfo` with SystemID, RemoteAddr, State, ProtocolVersion, Stats), `ConnectionDiagnostics`, `CloseConnection`, `UnbindConnection` (design additions so nothing that needed `*Session` is lost).
+- Removed: `Server.Session`, `Server.Sessions`. Session-taking Server options are kept unexported for internal tests.
+- Unchanged: wire format, defaults, Client API (`*Session` stays on the Client side).
+
+**Evidence (commit `d32ee44`, clean worktree):** `make ci` PASS (verify, smoke, wire-compat); `go test -race -count=3 ./...` PASS; Phase Q Python OK; V20 overlay race x3 PASS (29 tests each); `go generate` drift-free; custom-logger module builds and runs in fluxlog/slog/none modes; new Server API tests race x50 PASS (including `TestServerSendResponseNeverCrossesReconnect`).
+
+**Not done / not authorized:** no `v2.0.0` tag; VERSION stays `v1.1.0` until a release is authorized.
+
+## 97. No backward-compatibility layer while the library has no users (2026-12-11)
+
+**Owner instruction:** "من هنوز از این کتابخانه جایی استفاده نکردم. پس لازم نیست نگران باشم و پیچیدگی به کد اضافه کنم برای backward compatibility".
+
+**Change:** supersedes the `/v2` part of §96. The module path stays `github.com/majiddarvishan/neta-go`; the Server API change of §96 is made in place. The README migration note and the `/v2` install instructions are removed; CHANGELOG lists the breaking change under Unreleased. No compatibility shim exists in the code (checked: no deprecated aliases or adapters; the V1 wire protocol is interoperability with Pinex C++, not backward compatibility, and stays).
+
+**Consequence for releases:** Go requires a `/vN` module path for tags `v2.0.0` and above, so without `/v2` the next release tag must be a `v1.x` (for example `v1.2.0`), even though it breaks the v1.1.0 Server API. The version number is chosen when a release is authorized; no tag now.
+
+**Rule going forward:** until the owner announces external users, API changes are made directly, without deprecation periods or compatibility adapters.
+

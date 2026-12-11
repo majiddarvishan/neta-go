@@ -184,19 +184,55 @@ func WithBindValidator(validator BindValidator) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.bindValidator = validator }}
 }
 
-// WithServerOnBoundHandler sets the callback invoked when an accepted Server Session becomes Bound.
-func WithServerOnBoundHandler(handler OnBoundHandler) ServerOption {
+// WithServerOnBoundHandler sets the callback invoked when an accepted connection becomes Bound.
+// The handler receives the system ID the peer presented in Bind.
+func WithServerOnBoundHandler(handler ServerBoundHandler) ServerOption {
+	var adapted OnBoundHandler
+	if handler != nil {
+		adapted = func(s *Session) { handler(s.SystemID()) }
+	}
+	return withServerSessionOnBound(adapted)
+}
+
+// WithServerOnRequestHandler sets the inbound Application Request callback. The handler receives
+// the peer's system ID; answer with Server.SendResponse(req, ...), now or later from any goroutine.
+// Per-connection concurrency is configured with WithApplicationCallbackConcurrency.
+func WithServerOnRequestHandler(handler ServerRequestHandler) ServerOption {
+	var adapted OnRequestHandler
+	if handler != nil {
+		adapted = func(s *Session, req Request) {
+			req.origin = s
+			handler(s.SystemID(), req)
+		}
+	}
+	return withServerSessionOnRequest(adapted)
+}
+
+// WithServerOnCloseHandler configures an OnClose callback after a connection has fully closed.
+// The handler receives the connection's system ID (empty if it closed before Bind), the cause
+// and the final callback-panic diagnostics of the connection.
+// Eligible Session admission is rejected if no owner OnClose credit is free.
+func WithServerOnCloseHandler(handler ServerCloseHandler) ServerOption {
+	var adapted OnCloseHandler
+	if handler != nil {
+		adapted = func(s *Session, cause error) { handler(s.SystemID(), cause, s.Diagnostics()) }
+	}
+	return withServerSessionOnClose(adapted)
+}
+
+// withServerSessionOnBound, withServerSessionOnRequest and
+// withServerSessionOnClose install the internal Session-based handlers. The
+// public options adapt Session-free handlers onto them; package tests use
+// them directly to observe the exact Session.
+func withServerSessionOnBound(handler OnBoundHandler) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.onBound = handler }}
 }
 
-// WithServerOnRequestHandler sets the inbound Application Request callback. Per-Session concurrency is configured with WithApplicationCallbackConcurrency.
-func WithServerOnRequestHandler(handler OnRequestHandler) ServerOption {
+func withServerSessionOnRequest(handler OnRequestHandler) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.onRequest = handler }}
 }
 
-// WithServerOnCloseHandler configures an OnClose callback after Session Done.
-// Eligible Session admission is rejected if no owner OnClose credit is free.
-func WithServerOnCloseHandler(handler OnCloseHandler) ServerOption {
+func withServerSessionOnClose(handler OnCloseHandler) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.onClose = handler }}
 }
 

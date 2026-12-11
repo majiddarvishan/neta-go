@@ -39,6 +39,7 @@ func run(args []string) error {
 		return fmt.Errorf("invalid panic ring or recent diagnostic byte budget")
 	}
 
+	var server *neta.Server // handlers run only after Start
 	server, err := neta.NewServer(
 		neta.WithServerListenAddress(*listen),
 		neta.WithServerSessionOptions(
@@ -46,11 +47,11 @@ func run(args []string) error {
 			neta.WithCallbackPanicByteBudget(*budget),
 			neta.WithRequestTimeout(5*time.Second),
 		),
-		neta.WithServerOnBoundHandler(func(s *neta.Session) {
-			log.Printf("OnBound: SystemID=%q Session=%p", s.SystemID(), s)
+		neta.WithServerOnBoundHandler(func(systemID string) {
+			log.Printf("OnBound: SystemID=%q", systemID)
 		}),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, r neta.Request) {
-			log.Printf("OnRequest: session=%p sequence=%d bytes=%d", s, r.Sequence, len(r.Payload))
+		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
+			log.Printf("OnRequest: system_id=%q sequence=%d bytes=%d", systemID, r.Sequence, len(r.Payload))
 			if *allowPanic && bytes.HasPrefix(r.Payload, []byte("panic:")) {
 				panic("intentional server diagnostics demo panic")
 			}
@@ -59,14 +60,13 @@ func run(args []string) error {
 				return
 			}
 			payload := append([]byte("echo: "), r.Payload...)
-			if err := s.SendResponse(r.Sequence, payload, 0); err != nil {
+			if err := server.SendResponse(r, payload, 0); err != nil {
 				log.Printf("SendResponse sequence=%d failed: %v", r.Sequence, err)
 			}
 		}),
-		neta.WithServerOnCloseHandler(func(s *neta.Session, cause error) {
-			snap := s.Diagnostics()
-			panicDiag := snap.CallbackPanics
-			log.Printf("OnClose: session=%p cause=%v first_panic=%t recent=%d dropped=%d", s, cause, panicDiag.First != nil, len(panicDiag.Recent), panicDiag.Dropped)
+		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
+			panicDiag := diagnostics.CallbackPanics
+			log.Printf("OnClose: system_id=%q cause=%v first_panic=%t recent=%d dropped=%d", systemID, cause, panicDiag.First != nil, len(panicDiag.Recent), panicDiag.Dropped)
 			if panicDiag.First != nil {
 				log.Printf("first recovered callback=%q type=%q value=%q", panicDiag.First.Callback, panicDiag.First.ValueType, panicDiag.First.ValueText)
 			}

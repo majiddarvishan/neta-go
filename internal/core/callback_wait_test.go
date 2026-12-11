@@ -11,7 +11,7 @@ import (
 func TestWaitCallbacksDrainsAfterStop(t *testing.T) {
 	release := make(chan struct{})
 	var finished atomic.Bool
-	server := startEchoServer(t, WithServerOnRequestHandler(func(session *Session, request Request) {
+	server := startEchoServer(t, withServerSessionOnRequest(func(session *Session, request Request) {
 		<-release
 		finished.Store(true)
 	}))
