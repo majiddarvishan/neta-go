@@ -62,9 +62,7 @@ func (d *testSessionDispatcher) cancelUnstarted(session *Session, mask callbackC
 	d.completion = filter(d.completion, mask&callbackMaskCompletion != 0)
 	d.mu.Unlock()
 	for _, task := range cancelled {
-		if task.cancel != nil {
-			task.cancel()
-		}
+		task.cancel()
 	}
 }
 
@@ -914,9 +912,6 @@ func TestSessionRequestTimeoutCancelsQueuedFrame(t *testing.T) {
 	if err != nil {
 		t.Fatalf("first SendRequest: %v", err)
 	}
-	if _, err := session.SendRequest([]byte("second"), func(_ Response, err error) { secondResult = err }); err != nil {
-		t.Fatalf("second SendRequest: %v", err)
-	}
 	writerDeadline := time.Now().Add(100 * time.Millisecond)
 	for time.Now().Before(writerDeadline) {
 		session.mu.Lock()
@@ -933,6 +928,11 @@ func TestSessionRequestTimeoutCancelsQueuedFrame(t *testing.T) {
 	session.mu.Unlock()
 	if !claimed {
 		t.Fatal("Writer did not claim the first Request frame")
+	}
+	// The Writer batches every ready frame; admit the second Request only after
+	// the first batch is blocked in the synchronous pipe so it stays queued.
+	if _, err := session.SendRequest([]byte("second"), func(_ Response, err error) { secondResult = err }); err != nil {
+		t.Fatalf("second SendRequest: %v", err)
 	}
 
 	firstTask := waitForTask(t, dispatcher.takeCompletion)
@@ -1247,6 +1247,18 @@ func TestSessionIgnoresResponseBeforeWriterClaimsRequest(t *testing.T) {
 	firstSequence, err := session.SendRequest([]byte("writer-blocker"), func(Response, error) {})
 	if err != nil {
 		t.Fatalf("first SendRequest: %v", err)
+	}
+	// The Writer batches every ready frame; admit the second Request only after
+	// the first batch is blocked in the synchronous pipe so it stays queued.
+	claimDeadline := time.Now().Add(time.Second)
+	for time.Now().Before(claimDeadline) {
+		session.mu.Lock()
+		claimed := session.pending[firstSequence] != nil && session.pending[firstSequence].writerClaimed
+		session.mu.Unlock()
+		if claimed {
+			break
+		}
+		time.Sleep(time.Millisecond)
 	}
 	secondSequence, err := session.SendRequest([]byte("queued-request"), func(response Response, err error) {
 		secondCalls++

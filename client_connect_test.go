@@ -405,7 +405,7 @@ func TestWaitBoundPreservesBindThatWonBeforeContextCancellation(t *testing.T) {
 		role: sessionRoleClient,
 	}, nil, sessionHandlers{})
 	session.mu.Lock()
-	session.state = SessionStateBound
+	session.setStateLocked(SessionStateBound)
 	session.mu.Unlock()
 
 	ctx, cancel := context.WithCancel(context.Background())

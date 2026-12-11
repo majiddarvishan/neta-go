@@ -496,7 +496,11 @@ func benchmarkRunSendNoWait(b *testing.B, env *benchmarkEnv, payload []byte, pro
 			<-start
 			for operation := 0; operation < workerCount && !stop.Load(); operation++ {
 				began := time.Now()
-				sequence, err := session.SendNoWait(payload)
+				send := session.SendNoWait
+				if benchmarkOwnedSend {
+					send = session.SendNoWaitOwned
+				}
+				sequence, err := send(payload)
 				if err != nil {
 					recordError(fmt.Errorf("SendNoWait: %w", err))
 					return
@@ -698,6 +702,27 @@ func BenchmarkSendNoWait(b *testing.B) {
 					benchmarkRunSendNoWait(b, env, benchmarkPayload(size), producerCount)
 				})
 			}
+		}
+	}
+}
+
+// benchmarkOwnedSend switches benchmarkRunSendNoWait to SendNoWaitOwned. The
+// shared payload is never modified, so reusing it across owned sends is safe
+// for this measurement.
+var benchmarkOwnedSend bool
+
+// BenchmarkLargeSendNoWaitCopyVsOwned compares the snapshot and ownership
+// transfer send paths for large payloads (REV-P07, advisory only).
+func BenchmarkLargeSendNoWaitCopyVsOwned(b *testing.B) {
+	for _, size := range []int{64 << 10, 512 << 10} {
+		for _, owned := range []bool{false, true} {
+			name := fmt.Sprintf("payload=%dKiB/owned=%t", size>>10, owned)
+			b.Run(name, func(b *testing.B) {
+				benchmarkOwnedSend = owned
+				defer func() { benchmarkOwnedSend = false }()
+				env := newBenchmarkEnv(b, 1, 1, 1, false, false)
+				benchmarkRunSendNoWait(b, env, benchmarkPayload(size), 1)
+			})
 		}
 	}
 }
@@ -927,8 +952,9 @@ soakComplete:
 // Keep the result observable to prevent elimination of the measured scan.
 var deadlineScanBenchmarkSink time.Time
 
-// BenchmarkPendingDeadlineScan isolates the existing O(N) pending-deadline
-// search under the same Session mutex used by controlLoop. It deliberately
+// BenchmarkPendingDeadlineScan isolates the next-deadline lookup under the
+// same Session mutex used by controlLoop. Since REV-P03 it is O(1) in the
+// pending population (ordered deadline list head). It deliberately
 // does not simulate network traffic or establish a production SLA.
 func BenchmarkPendingDeadlineScan(b *testing.B) {
 	for _, pendingCount := range []int{0, 1, 32, 128, 512, 2048, 8192} {
@@ -942,7 +968,7 @@ func BenchmarkPendingDeadlineScan(b *testing.B) {
 			}
 			deadline := time.Now().Add(time.Minute)
 			for i := 1; i <= pendingCount; i++ {
-				session.pending[uint32(i)] = &pendingRequest{deadline: deadline}
+				session.addPendingLocked(uint32(i), &pendingRequest{deadline: deadline})
 			}
 
 			b.ReportAllocs()

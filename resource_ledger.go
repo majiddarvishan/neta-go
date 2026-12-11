@@ -95,7 +95,50 @@ func (l *ownerResourceLedger) reserveApplicationFrame(bytes uint64) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return l.reserveApplicationFrameLocked(bytes, false, true)
+}
 
+// reserveApplicationFrameWithRequest is reserveApplicationFrame plus one
+// Request credit in a single owner transaction (REV-P05). Application budget
+// failures keep priority over Request-credit exhaustion (ErrCapacity).
+// sessionRequestAvailable carries the caller's per-Session Request-credit
+// check so its ErrCapacity is reported in the same order as before.
+func (l *ownerResourceLedger) reserveApplicationFrameWithRequest(bytes uint64, sessionRequestAvailable bool) error {
+	if l == nil || bytes == 0 {
+		return ErrCapacity
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.reserveApplicationFrameLocked(bytes, true, sessionRequestAvailable)
+}
+
+// releaseApplicationFrame releases both the queued and retained parts of one
+// outgoing Application frame in a single owner transaction (REV-P05).
+func (l *ownerResourceLedger) releaseApplicationFrame(bytes uint64) bool {
+	if l == nil || bytes == 0 {
+		return false
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ok := true
+	if l.limits.hasAggregateApplicationQueue {
+		nextBytes, valid := checkedSubUint64(l.used.queuedApplicationBytes, bytes)
+		if valid && l.used.queuedApplicationFrames > 0 {
+			l.used.queuedApplicationBytes = nextBytes
+			l.used.queuedApplicationFrames--
+		} else {
+			ok = false
+		}
+	}
+	if next, valid := checkedSubUint64(l.used.retainedApplicationBytes, bytes); valid {
+		l.used.retainedApplicationBytes = next
+	} else {
+		ok = false
+	}
+	return ok
+}
+
+func (l *ownerResourceLedger) reserveApplicationFrameLocked(bytes uint64, withRequest, sessionRequestAvailable bool) error {
 	nextRetained, ok := checkedAddUint64(l.used.retainedApplicationBytes, bytes)
 	if !ok || nextRetained > l.limits.maxRetainedApplicationBytes {
 		return ErrCapacity
@@ -112,6 +155,12 @@ func (l *ownerResourceLedger) reserveApplicationFrame(bytes uint64) error {
 		if nextFrames > uint64(l.limits.maxAggregateQueuedApplicationFrames) {
 			return ErrQueueFull
 		}
+	}
+	if withRequest {
+		if !sessionRequestAvailable || l.used.outstandingRequests >= l.limits.maxOutstandingRequests {
+			return ErrCapacity
+		}
+		l.used.outstandingRequests++
 	}
 
 	l.used.retainedApplicationBytes = nextRetained

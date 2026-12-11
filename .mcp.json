@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "memory": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${HOME}/.local/share/mcp-memory-server/node_modules/@modelcontextprotocol/server-memory/dist/index.js"
+      ],
+      "env": {
+        "MEMORY_FILE_PATH": "${HOME}/workspace/mine/neta-go/.claude/memory/knowledge-graph.jsonl"
+      }
+    }
+  }
+}

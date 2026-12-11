@@ -29,6 +29,15 @@ const (
 	ProtocolVersionV2 ProtocolVersion = 2
 )
 
+// Stream Response status values. The wire carries a raw byte; any other value
+// is passed through unchanged and is application-defined.
+const (
+	// StatusOK is the neta-cpp success status (0x00).
+	StatusOK uint8 = 0x00
+	// StatusFailed is the neta-cpp generic failure status (0xFF).
+	StatusFailed uint8 = 0xFF
+)
+
 // Request is an inbound Application Request delivered to a Client or Server handler.
 // Payload is an owned snapshot and may be retained after the handler returns.
 type Request struct {
@@ -76,6 +85,12 @@ type OnRequestHandler func(*Session, Request)
 // backed by a credit reserved before Session admission and starts after Done.
 // A blocked OnClose can hold this owner credit indefinitely.
 type OnCloseHandler func(*Session, error)
+
+// DialFunc opens the Client's connection, for example with crypto/tls or a
+// Unix socket. It must honor ctx, which carries the ConnectTimeout. The
+// returned connection must be ready for neta framing (a TLS handshake, if any,
+// should complete within DialFunc).
+type DialFunc func(ctx context.Context, network, address string) (net.Conn, error)
 
 // BindValidator validates the peer identity and transport details before the
 // Server accepts a Bind. A nil validator accepts otherwise valid unique identities.
@@ -132,6 +147,7 @@ type Server struct {
 	sessions       map[*Session]struct{}
 	preBind        map[*Session]struct{}
 	pendingSockets uint32
+	pendingPerIP   map[string]uint32 // only when a per-IP Pre-Bind limit is set
 	pendingIDs     map[string]*Session
 	boundIDs       map[string]*Session
 	sessionIDs     map[*Session]string

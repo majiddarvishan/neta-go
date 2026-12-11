@@ -91,6 +91,7 @@ type sessionConfig struct {
 }
 
 type ownerConfig struct {
+	logger                      Logger // optional; nil disables library logging
 	applicationWorkers          uint32
 	completionWorkers           uint32
 	onCloseWorkers              uint32
@@ -111,6 +112,7 @@ type clientConfig struct {
 	connectTimeout      time.Duration
 	bindResponseTimeout time.Duration
 	autoReconnect       bool
+	dialer              DialFunc
 	onBound             OnBoundHandler
 	onRequest           OnRequestHandler
 	onClose             OnCloseHandler
@@ -121,6 +123,7 @@ type clientConfig struct {
 
 type serverConfig struct {
 	listenAddress                       string
+	listener                            net.Listener
 	bindValidator                       BindValidator
 	onBound                             OnBoundHandler
 	onRequest                           OnRequestHandler
@@ -128,6 +131,7 @@ type serverConfig struct {
 	preBindHandshakeTimeout             time.Duration
 	maxBoundSessions                    uint32
 	maxPendingPreBindSessions           uint32
+	maxPendingPreBindPerIP              uint32 // 0 disables the per-IP limit
 	maxAggregateQueuedApplicationBytes  uint64
 	maxAggregateQueuedApplicationFrames uint32
 	session                             sessionConfig
@@ -331,8 +335,12 @@ func validateClientConfig(c clientConfig) error {
 	if strings.TrimSpace(c.address) != c.address {
 		return newConfigError("address", c.address, "must not contain leading or trailing whitespace")
 	}
-	if err := validateTCPAddress("address", c.address, true); err != nil {
-		return err
+	// A custom DialFunc interprets the address itself (for example a Unix
+	// socket path), so the TCP host:port form is only required without one.
+	if c.dialer == nil {
+		if err := validateTCPAddress("address", c.address, true); err != nil {
+			return err
+		}
 	}
 	if !c.systemIDSet {
 		return newConfigError("system_id", "<unset>", "must be configured with WithClientSystemID")
@@ -372,20 +380,29 @@ func validateServerConfig(c serverConfig) error {
 	if c.invalidOption != "" {
 		return newConfigError(c.invalidOption, "<nil>", "must be a non-zero ServerOption")
 	}
-	if strings.TrimSpace(c.listenAddress) == "" {
-		return newConfigError("listen_address", c.listenAddress, "must be a non-empty host:port endpoint")
-	}
-	if strings.TrimSpace(c.listenAddress) != c.listenAddress {
-		return newConfigError("listen_address", c.listenAddress, "must not contain leading or trailing whitespace")
-	}
-	if err := validateTCPAddress("listen_address", c.listenAddress, false); err != nil {
-		return err
+	if c.listener != nil {
+		if c.listenAddress != "" {
+			return newConfigError("listen_address", c.listenAddress, "must be empty when a listener is supplied")
+		}
+	} else {
+		if strings.TrimSpace(c.listenAddress) == "" {
+			return newConfigError("listen_address", c.listenAddress, "must be a non-empty host:port endpoint")
+		}
+		if strings.TrimSpace(c.listenAddress) != c.listenAddress {
+			return newConfigError("listen_address", c.listenAddress, "must not contain leading or trailing whitespace")
+		}
+		if err := validateTCPAddress("listen_address", c.listenAddress, false); err != nil {
+			return err
+		}
 	}
 	if c.preBindHandshakeTimeout <= 0 {
 		return newConfigError("prebind_handshake_timeout", c.preBindHandshakeTimeout.String(), "must be a positive duration")
 	}
 	if c.maxBoundSessions == 0 {
 		return newConfigError("max_bound_sessions", "0", "must be positive")
+	}
+	if c.maxPendingPreBindPerIP > c.maxPendingPreBindSessions {
+		return newConfigError("max_pending_prebind_sessions_per_ip", itoa(int(c.maxPendingPreBindPerIP)), "must not exceed max_pending_prebind_sessions")
 	}
 	if c.maxPendingPreBindSessions == 0 {
 		return newConfigError("max_pending_prebind_sessions", "0", "must be positive")

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net"
+	"os"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -107,5 +109,38 @@ func TestServerNormalStopClosesAcceptDoneWithoutError(t *testing.T) {
 	}
 	if err := server.AcceptErr(); err != nil {
 		t.Fatalf("normal Stop AcceptErr = %v, want nil", err)
+	}
+}
+
+func TestAcceptBackoffIsCappedExponential(t *testing.T) {
+	var got []time.Duration
+	backoff := time.Duration(0)
+	for i := 0; i < 12; i++ {
+		backoff = nextAcceptBackoff(backoff)
+		got = append(got, backoff)
+	}
+	if got[0] != minAcceptBackoff || got[1] != 2*minAcceptBackoff {
+		t.Fatalf("unexpected initial backoff sequence: %v", got[:2])
+	}
+	if got[len(got)-1] != maxAcceptBackoff {
+		t.Fatalf("backoff must cap at %v, got %v", maxAcceptBackoff, got[len(got)-1])
+	}
+}
+
+func TestRetryableAcceptErrorClassification(t *testing.T) {
+	retryable := []error{
+		&net.OpError{Op: "accept", Err: syscall.EMFILE},
+		&net.OpError{Op: "accept", Err: syscall.ECONNABORTED},
+		os.ErrDeadlineExceeded,
+	}
+	for _, err := range retryable {
+		if !retryableAcceptError(err) {
+			t.Fatalf("%v must be retryable", err)
+		}
+	}
+	for _, err := range []error{net.ErrClosed, errors.New("permanent")} {
+		if retryableAcceptError(err) {
+			t.Fatalf("%v must be terminal", err)
+		}
 	}
 }

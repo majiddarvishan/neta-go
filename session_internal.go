@@ -1,15 +1,21 @@
 package neta
 
 import (
+	"bufio"
 	"context"
 	"encoding/binary"
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/majiddarvishan/neta-go/internal/wire"
 )
+
+// readBufferSize is the fixed per-Session inbound buffer (REV-P02). Bodies
+// larger than the buffer are read directly into their owned allocation.
+const readBufferSize = 16 << 10
 
 type sessionRole uint8
 
@@ -33,11 +39,72 @@ const (
 	callbackMaskCompletion
 )
 
+type callbackTaskKind uint8
+
+const (
+	// callbackTaskFunc runs fn / cancelFn (generic, closure-based).
+	callbackTaskFunc callbackTaskKind = iota
+	// callbackTaskCompletion delivers one Request's terminal result.
+	callbackTaskCompletion
+	// callbackTaskRequest delivers one inbound Application Request.
+	callbackTaskRequest
+)
+
+// callbackTask is one queued user callback. Hot-path Completion and OnRequest
+// tasks are typed data rather than closures so dispatch does not allocate
+// (REV-P04); other callbacks use fn/cancelFn.
 type callbackTask struct {
-	session *Session
-	name    string
-	run     func()
-	cancel  func()
+	session  *Session
+	name     string
+	kind     callbackTaskKind
+	fn       func()
+	cancelFn func()
+
+	sequence          uint32
+	pending           *pendingRequest
+	response          Response
+	err               error
+	completionCharge  *completionReadCharge
+	request           Request
+	applicationCharge *applicationReadCharge
+}
+
+// runnable reports whether the task has work to execute.
+func (t *callbackTask) runnable() bool {
+	return t.kind != callbackTaskFunc || t.fn != nil
+}
+
+// run executes the task. Resource releases are deferred so they also happen
+// when user code panics; the caller owns the panic boundary.
+func (t *callbackTask) run() {
+	s := t.session
+	switch t.kind {
+	case callbackTaskCompletion:
+		defer s.releasePending(t.sequence, t.pending)
+		defer t.completionCharge.release()
+		t.pending.completion(t.response, t.err)
+	case callbackTaskRequest:
+		t.applicationCharge.releaseQueue()
+		defer t.applicationCharge.releaseRetained()
+		s.handlers.onRequest(s, t.request)
+	default:
+		t.fn()
+	}
+}
+
+// cancel releases the resources of a task that will never run.
+func (t *callbackTask) cancel() {
+	switch t.kind {
+	case callbackTaskCompletion:
+		t.completionCharge.release()
+		t.session.releasePending(t.sequence, t.pending)
+	case callbackTaskRequest:
+		t.applicationCharge.releaseAll()
+	default:
+		if t.cancelFn != nil {
+			t.cancelFn()
+		}
+	}
 }
 
 // sessionCallbackDispatcher is deliberately private. Implementations must only
@@ -60,6 +127,7 @@ type sessionHandlers struct {
 	onClose         OnCloseHandler
 	onBoundInternal func(*Session)
 	onDoneInternal  func(*Session, error)
+	logger          Logger
 }
 
 type sessionIdentity struct {
@@ -69,7 +137,11 @@ type sessionIdentity struct {
 }
 
 type outboundFrame struct {
+	// bytes is the encoded frame, or only its Header when payload is set by
+	// an ownership-transfer send (REV-P07); the Writer sends both with writev.
 	bytes              []byte
+	payload            []byte
+	header             [wire.HeaderSize]byte
 	applicationCharged bool
 	control            bool
 	barrier            bool
@@ -81,13 +153,35 @@ type outboundFrame struct {
 	afterWrite         func()
 }
 
+// requestRecord co-allocates a Request's pending state and its outbound
+// frame descriptor (REV-P04).
+// size is the total wire size of the frame (Header plus Body).
+func (item *outboundFrame) size() int {
+	return len(item.bytes) + len(item.payload)
+}
+
+type requestRecord struct {
+	pending pendingRequest
+	frame   outboundFrame
+}
+
 type pendingRequest struct {
 	completion     CompletionHandler
 	deadline       time.Time
+	sequence       uint32
 	settled        bool
 	writerClaimed  bool
 	requestCredit  bool
 	creditReleased bool
+
+	// responseCharge accounts the single matched Response (REV-P04: stored
+	// here instead of a separate allocation per Response).
+	responseCharge completionReadCharge
+
+	// Intrusive deadline-list links (REV-P03); valid while linked.
+	linked       bool
+	deadlinePrev *pendingRequest
+	deadlineNext *pendingRequest
 }
 
 type bindDecision struct {
@@ -110,36 +204,8 @@ type inboundFrame struct {
 	completionCapacityErr bool
 }
 
-// Session owns exactly one Reader and one serialized Writer for one TCP
-// connection. All mutable protocol state is protected by mu.
-// Session is one bound or binding TCP connection with one Reader and one
-// serialized Writer. Its exported methods are safe for concurrent use.
-type Session struct {
-	config     sessionConfig
-	conn       net.Conn
-	remoteAddr net.Addr
-	role       sessionRole
-	resources  *ownerResourceLedger
-	dispatcher sessionCallbackDispatcher
-	handlers   sessionHandlers
-
-	onCloseCredit          *onCloseEventCharge
-	onCloseAdmissionFailed bool
-
-	mu                        sync.Mutex
-	dispatchMu                sync.Mutex
-	panicMu                   sync.Mutex
-	panicLog                  callbackPanicStore
-	cond                      *sync.Cond
-	state                     SessionState
-	systemID                  string
-	bindType                  wire.BindType
-	protocolVersion           ProtocolVersion
-	sequence                  wire.SequenceGenerator
-	pending                   map[uint32]*pendingRequest
-	appQueue                  []*outboundFrame
-	controlQueue              []*outboundFrame
-	barrierQueue              []*outboundFrame
+// sessionAccounting holds the Session's share of queue and owner budgets.
+type sessionAccounting struct {
 	queuedAppBytes            uint64
 	queuedAppFrames           uint32
 	retainedApplicationBytes  uint64
@@ -150,30 +216,86 @@ type Session struct {
 	admissionCount            uint32
 	resourceAccountingFailed  bool
 	queuedControlBytes        uint64
-	activeWrite               *outboundFrame
-	lastActivity              time.Time
-	preBindDeadline           time.Time
-	bindDeadline              time.Time
-	unbindDeadline            time.Time
-	enquireLinkDeadline       time.Time
-	bindSequence              uint32
-	unbindSequence            uint32
-	enquireLinkSequence       uint32
-	bindRequestWriting        bool
-	bindRequestSent           bool
-	bindResponseWriting       bool
-	bindResponseSent          bool
-	unbindRequestWriting      bool
-	unbindRequestSent         bool
-	enquireLinkWriting        bool
-	enquireLinkQueued         bool
-	enquireLinkOutstanding    bool
-	enquireLinkResponseSeen   bool
-	pendingBind               *bindRequestEvent
-	bindRequests              chan bindRequestEvent
-	closeCause                error
-	closeForced               bool
-	started                   bool
+}
+
+// sessionBindExchange tracks the Bind handshake in either role.
+type sessionBindExchange struct {
+	preBindDeadline     time.Time
+	bindDeadline        time.Time
+	bindSequence        uint32
+	bindRequestWriting  bool
+	bindRequestSent     bool
+	bindResponseWriting bool
+	bindResponseSent    bool
+}
+
+// sessionUnbindExchange tracks a locally initiated Graceful Unbind.
+type sessionUnbindExchange struct {
+	unbindDeadline       time.Time
+	unbindSequence       uint32
+	unbindRequestWriting bool
+	unbindRequestSent    bool
+}
+
+// sessionEnquireLinkExchange tracks the idle keepalive probe.
+type sessionEnquireLinkExchange struct {
+	enquireLinkDeadline     time.Time
+	enquireLinkSequence     uint32
+	enquireLinkWriting      bool
+	enquireLinkQueued       bool
+	enquireLinkOutstanding  bool
+	enquireLinkResponseSeen bool
+}
+
+// Session owns exactly one Reader and one serialized Writer for one TCP
+// connection. All mutable protocol state is protected by mu.
+// Session is one bound or binding TCP connection with one Reader and one
+// serialized Writer. Its exported methods are safe for concurrent use.
+type Session struct {
+	config     sessionConfig
+	conn       net.Conn
+	reader     *bufio.Reader // owned by the Reader goroutine
+	remoteAddr net.Addr
+	role       sessionRole
+	resources  *ownerResourceLedger
+	dispatcher sessionCallbackDispatcher
+	handlers   sessionHandlers
+
+	onCloseCredit          *onCloseEventCharge
+	onCloseAdmissionFailed bool
+
+	mu              sync.Mutex
+	dispatchMu      sync.Mutex
+	panicMu         sync.Mutex
+	panicLog        callbackPanicStore
+	cond            *sync.Cond
+	state           SessionState
+	stateSnapshot   atomic.Uint32 // mirrors state for lock-free State()
+	systemID        string
+	bindType        wire.BindType
+	protocolVersion ProtocolVersion
+	sequence        wire.SequenceGenerator
+	pending         map[uint32]*pendingRequest
+	deadlineHead    *pendingRequest // earliest unsettled Request deadline
+	deadlineTail    *pendingRequest
+	appQueue        []*outboundFrame
+	controlQueue    []*outboundFrame
+	barrierQueue    []*outboundFrame
+	activeWrite     *outboundFrame
+	lastActivity    time.Time
+	pendingBind     *bindRequestEvent
+
+	// Grouped protocol state (REV-Q03). The groups are embedded, so fields
+	// keep their names (s.bindSequence, s.queuedAppBytes, ...); all of them
+	// are protected by mu.
+	sessionAccounting
+	sessionBindExchange
+	sessionUnbindExchange
+	sessionEnquireLinkExchange
+	bindRequests chan bindRequestEvent
+	closeCause   error
+	closeForced  bool
+	started      bool
 
 	wake      chan struct{}
 	bound     chan struct{}
@@ -182,6 +304,9 @@ type Session struct {
 	closing   chan struct{}
 	closeOnce sync.Once
 	wg        sync.WaitGroup
+
+	// One callback lane per class, owned by the owner pool's mutex.
+	callbackLanes [callbackOnClose + 1]callbackSessionQueue
 
 	// Optional internal benchmark hook; nil on production Sessions.
 	deadlineSettlementObserver func(time.Time, time.Time)
@@ -215,6 +340,7 @@ func newSessionWithResources(conn net.Conn, config sessionConfig, identity sessi
 	}
 	if conn != nil {
 		s.remoteAddr = conn.RemoteAddr()
+		s.reader = bufio.NewReaderSize(conn, readBufferSize)
 	}
 	if handlers.onClose != nil {
 		if resources.reserveOnCloseEvent() {
@@ -224,10 +350,8 @@ func newSessionWithResources(conn net.Conn, config sessionConfig, identity sessi
 		}
 	}
 	s.cond = sync.NewCond(&s.mu)
-	if identity.role == sessionRoleClient || identity.role == sessionRoleServer {
-		// A zero bind type is a valid uni-directional Bind. Callers that create
-		// an already-bound Session must provide the negotiated type explicitly.
-	}
+	// A zero bind type is a valid uni-directional Bind. Callers that create an
+	// already-bound Session must provide the negotiated type explicitly.
 	return s
 }
 
@@ -245,7 +369,7 @@ func newBoundSessionWithResources(conn net.Conn, config sessionConfig, identity 
 		return nil
 	}
 	s.mu.Lock()
-	s.state = SessionStateBound
+	s.setStateLocked(SessionStateBound)
 	s.lastActivity = time.Now()
 	s.mu.Unlock()
 	s.boundOnce.Do(func() { close(s.bound) })
@@ -306,7 +430,7 @@ func newClientBindingSessionWithResources(
 	// This also remains correct if the Session's initial sequence policy
 	// changes later, without allocating a second Bind Body or Frame.
 	binary.BigEndian.PutUint32(frame[6:10], sequence)
-	s.state = SessionStateBinding
+	s.setStateLocked(SessionStateBinding)
 	s.bindSequence = sequence
 	s.bindDeadline = time.Now().Add(bindTimeout)
 	err = s.enqueueControlLocked(&outboundFrame{bytes: frame, control: true, bindRequest: true})
@@ -459,7 +583,7 @@ func (s *Session) markBound(systemID string, bindType wire.BindType) {
 		s.dispatchMu.Unlock()
 		return
 	}
-	s.state = SessionStateBound
+	s.setStateLocked(SessionStateBound)
 	s.systemID = systemID
 	s.bindType = bindType
 	s.lastActivity = time.Now()
@@ -476,8 +600,7 @@ func (s *Session) markBound(systemID string, bindType wire.BindType) {
 		task := callbackTask{
 			session: s,
 			name:    "OnBound",
-			run:     func() { s.handlers.onBound(s) },
-			cancel:  func() {},
+			fn:      func() { s.handlers.onBound(s) },
 		}
 		accepted = s.enqueueCallbackWithDispatchLock(callbackApplication, task)
 	}
@@ -495,8 +618,7 @@ func (s *Session) dispatchBound() {
 	task := callbackTask{
 		session: s,
 		name:    "OnBound",
-		run:     func() { s.handlers.onBound(s) },
-		cancel:  func() {},
+		fn:      func() { s.handlers.onBound(s) },
 	}
 	if !s.enqueueCallback(callbackApplication, task) {
 		s.beginClose(ErrCapacity, true)
@@ -512,19 +634,26 @@ func (s *Session) enqueueCallback(class callbackClass, task callbackTask) bool {
 // enqueueCallbackWithDispatchLock requires dispatchMu. It serializes callback
 // admission with Unbind and Forced Close state transitions.
 func (s *Session) enqueueCallbackWithDispatchLock(class callbackClass, task callbackTask) bool {
-	s.mu.Lock()
-	forcedClose := s.state >= SessionStateClosing && s.closeForced
-	s.mu.Unlock()
-	if forcedClose && class == callbackApplication {
-		if task.cancel != nil {
+	// Forced Close rejects only Application callbacks, so only that class
+	// needs the state check (and the extra mu acquisition).
+	if class == callbackApplication {
+		s.mu.Lock()
+		forcedClose := s.state >= SessionStateClosing && s.closeForced
+		s.mu.Unlock()
+		if forcedClose {
 			task.cancel()
+			return false
 		}
-		return false
 	}
+	return s.enqueueCallbackCheckedWithDispatchLock(class, task)
+}
+
+// enqueueCallbackCheckedWithDispatchLock requires dispatchMu and a caller that
+// has already excluded Forced Close for an Application task under that same
+// dispatchMu hold (beginClose cannot run in between).
+func (s *Session) enqueueCallbackCheckedWithDispatchLock(class callbackClass, task callbackTask) bool {
 	if s.dispatcher == nil {
-		if task.cancel != nil {
-			task.cancel()
-		}
+		task.cancel()
 		return false
 	}
 	var accepted bool
@@ -536,10 +665,85 @@ func (s *Session) enqueueCallbackWithDispatchLock(class callbackClass, task call
 	case callbackOnClose:
 		accepted = s.dispatcher.enqueueOnClose(task)
 	}
-	if !accepted && task.cancel != nil {
+	if !accepted {
 		task.cancel()
 	}
 	return accepted
+}
+
+// addPendingLocked registers an admitted Request and links it into the
+// deadline list ordered by deadline. A Session's RequestTimeout is constant
+// and admissions are serialized by mu, so a new Request normally appends at
+// the tail in O(1); the backward walk only keeps the order correct otherwise.
+// It reports whether the Request became the earliest deadline.
+func (s *Session) addPendingLocked(sequence uint32, pending *pendingRequest) bool {
+	pending.sequence = sequence
+	s.pending[sequence] = pending
+	if pending.settled || pending.linked {
+		return false
+	}
+	after := s.deadlineTail
+	for after != nil && after.deadline.After(pending.deadline) {
+		after = after.deadlinePrev
+	}
+	pending.linked = true
+	pending.deadlinePrev = after
+	if after == nil {
+		pending.deadlineNext = s.deadlineHead
+		s.deadlineHead = pending
+	} else {
+		pending.deadlineNext = after.deadlineNext
+		after.deadlineNext = pending
+	}
+	if pending.deadlineNext == nil {
+		s.deadlineTail = pending
+	} else {
+		pending.deadlineNext.deadlinePrev = pending
+	}
+	return s.deadlineHead == pending
+}
+
+// settlePendingLocked marks a Request terminal and removes it from the
+// deadline list; its map entry remains until the Completion releases it.
+func (s *Session) settlePendingLocked(pending *pendingRequest) {
+	pending.settled = true
+	s.unlinkDeadlineLocked(pending)
+}
+
+func (s *Session) unlinkDeadlineLocked(pending *pendingRequest) {
+	if !pending.linked {
+		return
+	}
+	if pending.deadlinePrev == nil {
+		s.deadlineHead = pending.deadlineNext
+	} else {
+		pending.deadlinePrev.deadlineNext = pending.deadlineNext
+	}
+	if pending.deadlineNext == nil {
+		s.deadlineTail = pending.deadlinePrev
+	} else {
+		pending.deadlineNext.deadlinePrev = pending.deadlinePrev
+	}
+	pending.deadlinePrev = nil
+	pending.deadlineNext = nil
+	pending.linked = false
+}
+
+// resetPendingLocked drops every pending Request record and the deadline list.
+func (s *Session) resetPendingLocked() {
+	for p := s.deadlineHead; p != nil; {
+		next := p.deadlineNext
+		p.deadlinePrev, p.deadlineNext, p.linked = nil, nil, false
+		p = next
+	}
+	s.deadlineHead, s.deadlineTail = nil, nil
+	s.pending = make(map[uint32]*pendingRequest)
+}
+
+// setStateLocked updates state and its lock-free mirror; requires mu.
+func (s *Session) setStateLocked(state SessionState) {
+	s.state = state
+	s.stateSnapshot.Store(uint32(state))
 }
 
 func (s *Session) signalControl() {
@@ -608,8 +812,8 @@ func (s *Session) reserveIncomingApplicationLocked(frameBytes uint64) (*applicat
 	return &applicationReadCharge{session: s, bytes: frameBytes}, nil
 }
 
-func (s *Session) reserveCompletionLocked(frameBytes uint64) *completionReadCharge {
-	if frameBytes == 0 {
+func (s *Session) reserveCompletionLocked(pending *pendingRequest, frameBytes uint64) *completionReadCharge {
+	if frameBytes == 0 || pending == nil {
 		return nil
 	}
 	nextRetainedBytes, ok := checkedAddUint64(s.retainedCompletionBytes, frameBytes)
@@ -620,10 +824,21 @@ func (s *Session) reserveCompletionLocked(frameBytes uint64) *completionReadChar
 		return nil
 	}
 	s.retainedCompletionBytes = nextRetainedBytes
-	return &completionReadCharge{session: s, bytes: frameBytes}
+	pending.responseCharge = completionReadCharge{session: s, bytes: frameBytes}
+	return &pending.responseCharge
 }
 
 func (s *Session) reserveOutgoingApplicationLocked(frameBytes uint64) error {
+	return s.reserveOutgoingLocked(frameBytes, false)
+}
+
+// reserveOutgoingRequestLocked reserves an outgoing Request frame and its
+// Request credit (Session and owner) with one owner-ledger transaction.
+func (s *Session) reserveOutgoingRequestLocked(frameBytes uint64) error {
+	return s.reserveOutgoingLocked(frameBytes, true)
+}
+
+func (s *Session) reserveOutgoingLocked(frameBytes uint64, withRequest bool) error {
 	if frameBytes == 0 {
 		return ErrProtocol
 	}
@@ -641,7 +856,13 @@ func (s *Session) reserveOutgoingApplicationLocked(frameBytes uint64) error {
 	if s.resources == nil {
 		return ErrCapacity
 	}
-	if err := s.resources.reserveApplicationFrame(frameBytes); err != nil {
+	if withRequest {
+		sessionRequestAvailable := s.outstandingRequestCredits < s.config.maxOutstandingRequests
+		if err := s.resources.reserveApplicationFrameWithRequest(frameBytes, sessionRequestAvailable); err != nil {
+			return err
+		}
+		s.outstandingRequestCredits++
+	} else if err := s.resources.reserveApplicationFrame(frameBytes); err != nil {
 		return err
 	}
 	s.queuedAppBytes = nextQueueBytes
@@ -671,9 +892,7 @@ func (s *Session) releaseOutgoingApplicationReservationLocked(frameBytes uint64)
 	} else {
 		s.resourceAccountingFailed = true
 	}
-	queueReleased := s.resources != nil && s.resources.releaseQueuedApplication(frameBytes, 1)
-	retainedReleased := s.resources != nil && s.resources.releaseRetainedApplication(frameBytes)
-	if !queueReleased || !retainedReleased {
+	if s.resources == nil || !s.resources.releaseApplicationFrame(frameBytes) {
 		s.resourceAccountingFailed = true
 	}
 }
@@ -702,19 +921,12 @@ func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
 	if !item.applicationCharged {
 		return
 	}
-	s.releaseOutgoingApplicationReservationLocked(uint64(len(item.bytes)))
+	s.releaseOutgoingApplicationReservationLocked(uint64(item.size()))
 	item.applicationCharged = false
-}
-
-func (s *Session) reserveRequestCreditLocked() error {
-	if s.outstandingRequestCredits >= s.config.maxOutstandingRequests {
-		return ErrCapacity
-	}
-	if s.resources == nil || !s.resources.reserveRequest() {
-		return ErrCapacity
-	}
-	s.outstandingRequestCredits++
-	return nil
+	// Drop the frame bytes once uncharged: a Request's descriptor lives as
+	// long as its pending record, and retained bytes must not outlive their
+	// accounting (or keep an owned payload alive).
+	item.bytes, item.payload = nil, nil
 }
 
 func (s *Session) releaseRequestAdmissionLocked() {
@@ -786,7 +998,7 @@ func (s *Session) beginClose(cause error, forced bool) {
 	s.closeOnce.Do(func() {
 		s.dispatchMu.Lock()
 		s.mu.Lock()
-		s.state = SessionStateClosing
+		s.setStateLocked(SessionStateClosing)
 		s.closeCause = cause
 		s.closeForced = forced
 		close(s.closing)
@@ -803,7 +1015,7 @@ func (s *Session) beginClose(cause error, forced bool) {
 			if pending.settled {
 				continue
 			}
-			pending.settled = true
+			s.settlePendingLocked(pending)
 			terminalTasks = append(terminalTasks, s.completionTaskLocked(
 				sequence, pending, Response{Sequence: sequence}, terminalErr,
 			))
@@ -858,9 +1070,9 @@ func (s *Session) finishClose() {
 	for s.admissionCount != 0 {
 		s.cond.Wait()
 	}
-	s.state = SessionStateClosed
+	s.setStateLocked(SessionStateClosed)
 	cause := s.closeCause
-	s.pending = make(map[uint32]*pendingRequest)
+	s.resetPendingLocked()
 	s.appQueue = nil
 	s.controlQueue = nil
 	s.barrierQueue = nil
@@ -878,11 +1090,11 @@ func (s *Session) finishClose() {
 		task := callbackTask{
 			session: s,
 			name:    "OnClose",
-			run: func() {
+			fn: func() {
 				defer credit.release()
 				s.handlers.onClose(s, cause)
 			},
-			cancel: credit.release,
+			cancelFn: credit.release,
 		}
 		s.enqueueCallback(callbackOnClose, task)
 	}

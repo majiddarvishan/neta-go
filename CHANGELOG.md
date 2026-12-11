@@ -2,9 +2,50 @@
 
 Notable neta-go changes are recorded here.
 
-## Unreleased
+## v1.1.0 — 2026-12-11
 
-Future fixes and qualification follow-ups will be recorded here.
+REV improvement backlog (owner decisions §87–§92). Additive API only; wire format and defaults unchanged.
+Benchmark figures are advisory measurements, not an SLA or baseline. Release notes:
+[docs/RELEASE_V1.1.0_NOTES.md](docs/RELEASE_V1.1.0_NOTES.md).
+
+### Added
+- `Session.Request(ctx, payload)` and `Client.Request` — synchronous Request/Response.
+- `Client.SendRequest` / `Client.SendNoWait` on the current Bound Session (`ErrNotBound` when disconnected).
+- `Server.Session(systemID)` and `Server.Sessions()`.
+- `SendRequestOwned` / `SendNoWaitOwned` — ownership-transfer sends without the payload copy.
+- `WithClientDialer` (`DialFunc`) and `WithServerListener` — TLS, Unix sockets and custom transports.
+- `WorkerLimits`, `WithClientWorkers` / `WithServerWorkers`, `WithClientWorkerIdleGrace` / `WithServerWorkerIdleGrace`.
+- `Session.Stats`, `Client.Stats`, `Server.Stats`; optional `WithClientLogger` / `WithServerLogger`.
+- `Logger` interface for user-supplied loggers (`*slog.Logger` works as is; other libraries via an adapter, see `examples/custom-logger` with fluxlog).
+- `Client.WaitCallbacks` / `Server.WaitCallbacks` — wait for user callbacks to drain after Stop.
+- `WithServerMaxPendingPreBindSessionsPerIP` — optional per-IP Pre-Bind limit (default disabled).
+- `StatusOK`, `StatusFailed`, `ErrNilHandler`.
+- Advisory `Static analysis` workflow (staticcheck, govulncheck).
+
+### Changed (performance, no contract change)
+- Writer batches ready frames into one `writev` with one write deadline.
+- Buffered Reader (16 KiB); the Frame Assembly deadline is armed only when a frame is incomplete.
+- Request deadlines kept in admission order: the control loop checks only the earliest one.
+- Typed callback tasks, embedded callback lanes and co-allocated Request records: 21 → 7 allocations per Request/Response.
+- Fewer lock acquisitions: combined ledger transactions and a lock-free `Session.State()`.
+- Accept loop: capped exponential backoff for resource errors instead of the deprecated `Temporary()`.
+- Internal: Session state grouped into sub-structs; QA-007 test files renamed by behavior.
+- `controlLoop` takes `dispatchMu` only for expired deadlines; Completion/OnClose worker starts no
+  longer take `dispatchMu` (REV-P09).
+
+### Fixed
+- Server "session closed" log record could be emitted after `Server.Stop` returned.
+
+### Tests and tooling
+- Open-loop target-workload latency harness `TestTargetWorkload` and `scripts/target_workload.sh`
+  (REV-Q06); server campaign script `scripts/rev_server_campaign.sh`; Phase Q overlay ported (V20).
+
+### Documentation
+- Shorter README with a tested quick start; option tiers; TLS guide; Observability section; `STATUS.md`.
+
+## v1.0.1 — 2026-11-22 (Phase Q qualification harness update)
+
+Phase Q software-only harnesses and documentation; runtime and wire code identical to `v1.0.0`.
 
 ## v1.0.0 — 2026-11-20 (official release; qualification ongoing)
 

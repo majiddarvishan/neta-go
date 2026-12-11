@@ -151,7 +151,7 @@ func TestQA007ApplicationStartClaimCancelsUnstartedAndRecordsLatePanic(t *testin
 	var called atomic.Bool
 	if !session.enqueueCallback(callbackApplication, callbackTask{
 		session: session, name: "OnRequest",
-		run: func() {
+		fn: func() {
 			close(started)
 			<-unblock
 			panic("panic after Done")
@@ -162,8 +162,8 @@ func TestQA007ApplicationStartClaimCancelsUnstartedAndRecordsLatePanic(t *testin
 	qa007Await(t, started, "first Application start")
 	if !session.enqueueCallback(callbackApplication, callbackTask{
 		session: session, name: "OnRequest",
-		run:    func() { called.Store(true) },
-		cancel: func() { close(cancelled) },
+		fn:       func() { called.Store(true) },
+		cancelFn: func() { close(cancelled) },
 	}) {
 		t.Fatal("second Application not admitted")
 	}

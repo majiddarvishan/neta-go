@@ -8,11 +8,28 @@ All configuration uses typed Functional Options:
 
 Options are applied before final validation. The resulting configuration is immutable for the lifetime of that owner; there is no live hot reload. A zero-value/nil option is invalid. A nil option slice is equivalent to no additional Session overrides.
 
+## Which options do I need?
+
+Most applications need only the first tier; the defaults are safe for the rest.
+
+| Tier | Client | Server |
+|---|---|---|
+| **Essential** | `WithClientAddress`, `WithClientSystemID`, `WithClientOnRequestHandler` (bidirectional peers) | `WithServerListenAddress` (or `WithServerListener`), `WithServerOnRequestHandler` |
+| **Common** | `WithAutoReconnect`, `WithConnectTimeout`, `WithClientOnBoundHandler`, `WithClientOnCloseHandler`, `WithClientDialer` (TLS) | `WithBindValidator`, `WithServerOnBoundHandler`, `WithServerOnCloseHandler`, `WithServerMaxBoundSessions` |
+| **Tuning** | `WithClientWorkers`, `WithClientWorkerIdleGrace`, `WithClientSessionOptions(WithRequestTimeout(...), ...)` | `WithServerWorkers`, `WithServerWorkerIdleGrace`, `WithServerSessionOptions(...)` |
+| **Expert** | Per-pool worker/grace options, retained-byte budgets, OnClose credits, outstanding-request credits | The same, plus aggregate queue budgets and pre-Bind limits |
+
+`WithClientWorkers(neta.WorkerLimits{Application: 8})` and `WithServerWorkers(...)` set several
+worker ceilings at once; zero fields keep the default. `WithClientWorkerIdleGrace` /
+`WithServerWorkerIdleGrace` set the grace of all three pools. When grouped and per-pool options
+are both given, the later option wins.
+
 ## Client options
 
 | Option | Default | Validation / behavior |
 |---|---:|---|
-| `WithClientAddress` | Required | Valid TCP host:port with a non-empty remote host |
+| `WithClientAddress` | Required | Valid TCP host:port with a non-empty remote host. With `WithClientDialer`, any non-empty address the dialer understands |
+| `WithClientDialer` | nil (`net.Dialer`) | Optional `DialFunc` used for every connect attempt (TLS, Unix sockets, proxies); `WithConnectTimeout` still bounds each attempt through the context |
 | `WithClientSystemID` | Required | Non-empty, no embedded NUL. **V1: 19 bytes maximum** (plus a required terminator); **V2: 20 bytes maximum** (no terminator). Measured in bytes, not Unicode characters. |
 | `WithClientBindType` | `BindTypeBiDirectional` | `BindTypeUniDirectional` or `BindTypeBiDirectional` |
 | `WithConnectTimeout` | 30s | Positive duration; absolute per-Dial-attempt deadline |
@@ -22,6 +39,8 @@ Options are applied before final validation. The resulting configuration is immu
 | `WithClientOnRequestHandler` | nil | Handles inbound peer Stream Requests on a bidirectional Client Session; nil drains/ignores; non-nil is incompatible with `BindTypeUniDirectional` |
 | `WithClientOnCloseHandler` | nil | Optional best-effort OnClose callback |
 | `WithClientSessionOptions` | Session defaults | Applies copied Session options to every Client generation |
+| `WithClientWorkers` | — | Sets non-zero fields of `WorkerLimits{Application, Completion, OnClose}` |
+| `WithClientWorkerIdleGrace` | — | Sets the idle grace of all three Client pools |
 | `WithClientApplicationWorkers` | GOMAXPROCS-derived | 1..512 active Application workers per Client |
 | `WithClientCompletionWorkers` | GOMAXPROCS-derived | 1..256 active Completion workers per Client |
 | `WithClientOnCloseWorkers` | GOMAXPROCS-derived | 1..128 active OnClose workers per Client |
@@ -37,7 +56,8 @@ Options are applied before final validation. The resulting configuration is immu
 
 | Option | Default | Validation / behavior |
 |---|---:|---|
-| `WithServerListenAddress` | Required | Valid TCP host:port; an empty host is permitted for wildcard listening |
+| `WithServerListenAddress` | Required unless a listener is set | Valid TCP host:port; an empty host is permitted for wildcard listening |
+| `WithServerListener` | nil | Optional pre-built `net.Listener` (for example `tls.NewListener`); mutually exclusive with `WithServerListenAddress`. The Server takes ownership and closes it on Stop |
 | `WithBindValidator` | nil | Optional Bind admission callback; nil accepts otherwise valid unique System IDs |
 | `WithServerOnBoundHandler` | nil | Optional Bound callback |
 | `WithServerOnRequestHandler` | nil | Optional inbound Application Request callback |
@@ -46,8 +66,11 @@ Options are applied before final validation. The resulting configuration is immu
 | `WithServerPreBindHandshakeTimeout` | 30s | Positive absolute accept-to-Bind deadline |
 | `WithServerMaxBoundSessions` | 1024 | Must be positive; no separate upper hard maximum is imposed by the current validator |
 | `WithServerMaxPendingPreBindSessions` | 128 | Must be positive; no separate upper hard maximum is imposed by the current validator |
+| `WithServerMaxPendingPreBindSessionsPerIP` | 0 (disabled) | Optional cap on not-yet-Bound connections from one remote IP; must not exceed `WithServerMaxPendingPreBindSessions`. Over-limit connections are closed right after Accept. For Internet-facing Servers also consider a shorter `WithServerPreBindHandshakeTimeout` (for example 5–10s) |
 | `WithServerMaxAggregateQueuedApplicationBytes` | 256 MiB | Positive Server-wide queued Application byte budget |
 | `WithServerMaxAggregateQueuedApplicationFrames` | 65536 | 1..262144 aggregate queued Application frames |
+| `WithServerWorkers` | — | Sets non-zero fields of `WorkerLimits{Application, Completion, OnClose}` |
+| `WithServerWorkerIdleGrace` | — | Sets the idle grace of all three Server pools |
 | `WithServerApplicationWorkers` | GOMAXPROCS-derived | 1..512 active Application workers per Server |
 | `WithServerCompletionWorkers` | GOMAXPROCS-derived | 1..256 active Completion workers per Server |
 | `WithServerOnCloseWorkers` | GOMAXPROCS-derived | 1..128 active OnClose workers per Server |
@@ -58,6 +81,31 @@ Options are applied before final validation. The resulting configuration is immu
 | `WithServerMaxOutstandingRequests` | 32768 | 1..131072 owner-wide Request credits |
 | `WithServerMaxRetainedApplicationBytes` | 512 MiB | 10 bytes..2 GiB |
 | `WithServerMaxRetainedCompletionBytes` | 256 MiB | 10 bytes..1 GiB |
+
+## TLS and custom transports
+
+neta-go does not implement TLS itself; it accepts any `net.Conn`. The wire format inside the
+connection is unchanged, so a TLS Client talks to a TLS Server exactly as plain TCP peers do.
+
+```go
+tcp, _ := net.Listen("tcp", ":7000")
+server, _ := neta.NewServer(
+	neta.WithServerListener(tls.NewListener(tcp, serverTLSConfig)),
+	neta.WithServerOnRequestHandler(handle),
+)
+
+dialer := &tls.Dialer{Config: clientTLSConfig}
+client, _ := neta.NewClient(
+	neta.WithClientAddress("server.example:7000"),
+	neta.WithClientSystemID("client-1"),
+	neta.WithClientDialer(dialer.DialContext),
+)
+```
+
+The TLS handshake runs inside the connect attempt (Client) and on the first read (Server), so it
+is bounded by `WithConnectTimeout` and `WithServerPreBindHandshakeTimeout` respectively.
+Interoperability with the C++ Pinex peer requires that peer to terminate TLS too (for example
+through a TLS proxy); plain TCP remains the default.
 
 ## Session options
 

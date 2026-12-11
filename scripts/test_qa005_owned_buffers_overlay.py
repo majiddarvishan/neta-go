@@ -28,7 +28,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         internal = (
             "type outboundFrame struct {\n\tafterWrite         func()\n}\n"
             "type inboundFrame struct {\n\tcompletionCapacityErr bool\n}\n"
-            "type Session struct {\n\tactiveWrite               *outboundFrame\n}\n"
+            "type Session struct {\n\tsessionAccounting\n}\n"
             "func (s *Session) enqueueControlLocked(item *outboundFrame) error {\n"
             "\ts.queuedControlBytes = next\n\tif item.barrier {\n"
             "}\nfunc (s *Session) enqueueApplicationLocked(item *outboundFrame) error {\n"
@@ -38,7 +38,9 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         )
         patched = mod.patch_internal(internal)
         self.assertEqual(patched.count("item.qa005Observed = true"), 2)
-        self.assertIn("uint64(cap(item.bytes))", patched)
+        self.assertIn("qa005FrameBytes(item)", patched)
+        self.assertIn("if item.qa005OwnedPayload { return uint64(cap(item.payload)) }", mod.SESSION_HELPERS)
+        self.assertIn("qa005OwnedPayload  bool", patched)
         self.assertIn("qa005OwnedOutgoingApp", patched)
         self.assertIn("qa005OwnedPeak", patched)
         self.assertIn("qa005OwnedTotal", patched)
@@ -71,8 +73,9 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         transport = (SCRIPT.parent.parent / "session_transport.go").read_text()
         patched = mod.patch_transport(transport)
         allocation = patched.find("body = make([]byte, bodyLength)")
+        self.assertNotIn("io.ReadFull(s.conn", transport)
         observed = patched.find("qa005AddOwnedLocked(", allocation)
-        read_body = patched.find("if _, err := io.ReadFull(s.conn, body);", allocation)
+        read_body = patched.find("if _, err := io.ReadFull(reader, body);", allocation)
         self.assertGreaterEqual(allocation, 0)
         self.assertGreaterEqual(observed, 0)
         self.assertGreaterEqual(read_body, 0)
@@ -92,13 +95,21 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         patched = mod.patch_session(source)
         self.assertEqual(patched.count("qa005Transferred := false"), 3)
         self.assertEqual(patched.count("qa005Transferred = true"), 3)
-        self.assertEqual(patched.count("qa005Observed: true"), 3)
+        # sendRequest/sendNoWait observe inside newOutboundStream (copied or
+        # ownership-transfer); SendResponse transfers the built frame directly.
+        self.assertEqual(patched.count("qa005Observed: true"), 1)
+        self.assertEqual(patched.count("item.qa005Observed = len(qa005Owner) != 0"), 1)
+        self.assertEqual(patched.count("item.qa005OwnedPayload = true"), 1)
+        self.assertEqual(patched.count("payload, owned, s)"), 2)
         self.assertEqual(patched.count("qa005SubtractOwnedLocked(s, &s.qa005OwnedOutgoingApp"), 3)
-        self.assertIn("frame = make([]byte, length)", patched)
+        self.assertEqual(patched.count("buildStreamFrame(command, status, sequence, payload, qa005Owner...)"), 1)
+        self.assertIn("frame := append(header[:wire.HeaderSize:wire.HeaderSize], payload...)", patched)
         self.assertIn("qa005AddOwnedLocked(owner, &owner.qa005OwnedOutgoingApp", patched)
         self.assertIn("payload, s)", patched)
         self.assertIn("after := owner.qa005AfterAllocation", patched)
         self.assertIn("TestQA005OwnedOverlayForcedCloseDuringBuild", mod.BENCHMARK_HELPERS)
+        self.assertIn("TestQA005OwnedOverlayOwnedSendCloseRollback", mod.BENCHMARK_HELPERS)
+        self.assertIn("TestQA005OwnedOverlayBatchedWriterMixedRelease", mod.BENCHMARK_HELPERS)
         self.assertEqual(source.count("qa005Transferred"), 0)
         with self.assertRaisesRegex(ValueError, "frame builder optional observer"):
             mod.patch_session(patched)

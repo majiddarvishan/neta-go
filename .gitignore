@@ -1,2 +1,7 @@
 # Local correctness/performance test output
 /artifacts/
+
+# Go test binaries and profiles
+*.test
+*.out
+*.prof

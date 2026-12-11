@@ -1,6 +1,9 @@
 package neta
 
-import "time"
+import (
+	"net"
+	"time"
+)
 
 // ClientOption configures one Client at construction time.
 type ClientOption struct{ apply func(*clientConfig) }
@@ -48,6 +51,13 @@ func WithClientSystemID(systemID string) ClientOption {
 
 // WithClientBindType selects the Client's Bind direction. The default is
 // BindTypeBiDirectional.
+// WithClientDialer replaces the default TCP dialer, for example to use TLS
+// (tls.Dialer.DialContext) or a Unix socket. The Client still applies
+// ConnectTimeout through the ctx passed to dial; network is "tcp".
+func WithClientDialer(dial DialFunc) ClientOption {
+	return ClientOption{apply: func(c *clientConfig) { c.dialer = dial }}
+}
+
 func WithClientBindType(bindType BindType) ClientOption {
 	return ClientOption{apply: func(c *clientConfig) { c.bindType = bindType }}
 }
@@ -162,6 +172,14 @@ func WithServerListenAddress(address string) ServerOption {
 }
 
 // WithBindValidator sets the optional Server Bind admission callback. A nil validator accepts otherwise valid Binds with unique System IDs.
+// WithServerListener makes the Server accept from listener instead of
+// opening its own TCP listener, for example tls.NewListener or a Unix socket
+// listener. The Server takes ownership and closes it on Stop. It cannot be
+// combined with WithServerListenAddress.
+func WithServerListener(listener net.Listener) ServerOption {
+	return ServerOption{apply: func(c *serverConfig) { c.listener = listener }}
+}
+
 func WithBindValidator(validator BindValidator) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.bindValidator = validator }}
 }
@@ -212,6 +230,15 @@ func WithServerMaxBoundSessions(limit uint32) ServerOption {
 // WithServerMaxPendingPreBindSessions sets the maximum number of accepted Sessions awaiting Bind. The default is 128; the value must be positive.
 func WithServerMaxPendingPreBindSessions(limit uint32) ServerOption {
 	return ServerOption{apply: func(c *serverConfig) { c.maxPendingPreBindSessions = limit }}
+}
+
+// WithServerMaxPendingPreBindSessionsPerIP caps the number of accepted,
+// not-yet-Bound connections from one remote IP address. The default is 0
+// (disabled); when set it must not exceed WithServerMaxPendingPreBindSessions.
+// Connections over the cap are closed immediately after Accept, so one host
+// cannot occupy every Pre-Bind slot.
+func WithServerMaxPendingPreBindSessionsPerIP(limit uint32) ServerOption {
+	return ServerOption{apply: func(c *serverConfig) { c.maxPendingPreBindPerIP = limit }}
 }
 
 // WithServerMaxAggregateQueuedApplicationBytes sets the Server-wide queued Application frame byte budget. The default is 256 MiB; the value must be positive.
@@ -380,4 +407,77 @@ func itoa(value int) string {
 		value /= 10
 	}
 	return string(buf[i:])
+}
+
+// WorkerLimits groups the three owner-scoped callback worker ceilings. A zero
+// field keeps that pool's GOMAXPROCS-derived default.
+type WorkerLimits struct {
+	Application uint32
+	Completion  uint32
+	OnClose     uint32
+}
+
+func (w WorkerLimits) apply(c *ownerConfig) {
+	if w.Application != 0 {
+		c.applicationWorkers = w.Application
+	}
+	if w.Completion != 0 {
+		c.completionWorkers = w.Completion
+	}
+	if w.OnClose != 0 {
+		c.onCloseWorkers = w.OnClose
+	}
+}
+
+// WithClientWorkers sets the Client's Application, Completion and OnClose
+// worker ceilings in one option. Zero fields keep their defaults; non-zero
+// fields obey the same ranges as the individual options.
+func WithClientWorkers(limits WorkerLimits) ClientOption {
+	return clientOwnerOption(limits.apply)
+}
+
+// WithServerWorkers is the Server counterpart of WithClientWorkers.
+func WithServerWorkers(limits WorkerLimits) ServerOption {
+	return serverOwnerOption(limits.apply)
+}
+
+func applyWorkerIdleGrace(grace time.Duration) func(*ownerConfig) {
+	return func(c *ownerConfig) {
+		c.applicationWorkerIdleGrace = grace
+		c.completionWorkerIdleGrace = grace
+		c.onCloseWorkerIdleGrace = grace
+	}
+}
+
+// WithClientWorkerIdleGrace sets the idle retirement grace of all three Client
+// worker pools. The valid range is 1ms..10m.
+func WithClientWorkerIdleGrace(grace time.Duration) ClientOption {
+	return clientOwnerOption(applyWorkerIdleGrace(grace))
+}
+
+// WithServerWorkerIdleGrace sets the idle retirement grace of all three Server
+// worker pools. The valid range is 1ms..10m.
+func WithServerWorkerIdleGrace(grace time.Duration) ServerOption {
+	return serverOwnerOption(applyWorkerIdleGrace(grace))
+}
+
+// WithClientLogger enables structured logging of connection lifecycle events
+// (connect failures, Bound, close cause, callback panics) through logger.
+// Any Logger implementation is accepted: a *slog.Logger directly, or an
+// adapter around another logging library. The default is nil (also when a
+// nil pointer is passed): the library logs nothing. The logger is called on
+// library goroutines and must not block.
+func WithClientLogger(logger Logger) ClientOption {
+	logger = normalizeLogger(logger)
+	return clientOwnerOption(func(c *ownerConfig) { c.logger = logger })
+}
+
+// WithServerLogger enables structured logging of Server events (Accept
+// retries and failures, Bound, close cause, callback panics) through logger.
+// Any Logger implementation is accepted, as for WithClientLogger. The default
+// is nil: the library logs nothing. The logger is called on library
+// goroutines and must not block.
+func WithServerLogger(logger Logger) ServerOption {
+	logger = normalizeLogger(logger)
+	return serverOwnerOption(func(c *ownerConfig) { c.logger = logger })
 }

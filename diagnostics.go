@@ -119,6 +119,9 @@ func (s *Session) recordCallbackPanic(callback string, recovered any) {
 	now := time.Now()
 	stack := string(debug.Stack())
 	valueType, valueText, truncated := safePanicText(recovered)
+	if logger := s.handlers.logger; logger != nil {
+		logger.Warn("neta: callback panic recovered", "callback", callback, "system_id", s.SystemID(), "value_type", valueType, "value", valueText)
+	}
 	record := PanicRecord{
 		Callback: callback, ValueType: valueType, ValueText: valueText,
 		ValueTruncated: truncated, Stack: stack, Time: now,
@@ -166,13 +169,23 @@ func (s *Session) recordCallbackPanic(callback string, recovered any) {
 // invokeUserCallback is the panic boundary around user code, including late
 // callbacks that may outlive Done. Transport teardown never waits for it.
 func (s *Session) invokeUserCallback(name string, fn func()) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			s.recordCallbackPanic(name, recovered)
-			if name != "OnClose" {
-				s.beginClose(ErrCallbackPanic, true)
-			}
-		}
-	}()
+	defer s.recoverUserCallback(name)
 	fn()
+}
+
+// invokeUserTask is invokeUserCallback for a queued task without creating a
+// method-value closure.
+func (s *Session) invokeUserTask(name string, task *callbackTask) {
+	defer s.recoverUserCallback(name)
+	task.run()
+}
+
+// recoverUserCallback must be deferred directly so recover observes the panic.
+func (s *Session) recoverUserCallback(name string) {
+	if recovered := recover(); recovered != nil {
+		s.recordCallbackPanic(name, recovered)
+		if name != "OnClose" {
+			s.beginClose(ErrCallbackPanic, true)
+		}
+	}
 }

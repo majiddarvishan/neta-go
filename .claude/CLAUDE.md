@@ -1,0 +1,60 @@
+# neta-go — Claude Code project instructions
+
+`neta-go` is a Go library (module `github.com/majiddarvishan/neta-go`, root package `neta`) for
+bounded, callback-oriented TCP messaging: Client / Server / Session with a Bind handshake,
+Request/Response correlation, one-way messages, bounded queues and owner-scoped callback worker
+pools. It is a wire-compatible Go port of the C++ **Pinex / neta-cpp 1.5.0** library.
+
+Official release: **`v1.0.0`** (immutable, annotated tag → source `d8437f36ec81`). Go 1.23+,
+no third-party dependencies. Current work is **Phase Q (Qualification)**, which is mostly
+software-only evidence tooling; the runtime library code is frozen unless the owner authorizes a change.
+
+The owner writes in Persian; `.codex/` docs mix Persian prose with English technical terms.
+Reply in the language the owner uses.
+
+## Where to look
+
+| Need | File |
+|---|---|
+| Code map, runtime model, defaults | [.claude/context/architecture.md](context/architecture.md) |
+| Current status, open work packages | [.claude/context/project-status.md](context/project-status.md) |
+| Governance rules (approvals, tags, evidence, PRs) | [.claude/context/workflow-rules.md](context/workflow-rules.md) |
+| Guide to the `.codex/` engineering record | [.claude/context/codex-index.md](context/codex-index.md) |
+| Knowledge-graph memory (MCP Memory Server) | [.claude/memory/README.md](memory/README.md) |
+| Canonical task tracker (source of truth) | `.codex/TASKS.md` |
+| Architecture / owner decisions (source of truth) | `.codex/DECISION_LOG.md` (§1–§86) |
+| Running handoff log (newest entries on top) | `.codex/HANDOFF.md` |
+| Public user docs | `README.md`, `docs/*.md`, `examples/README.md` |
+
+`.codex/` is authoritative. Files under `.claude/` are a summary for fast orientation;
+if they disagree with `.codex/`, trust `.codex/` and update `.claude/`.
+
+## Commands
+
+```bash
+make check        # gofmt + go vet + uncached unit tests (scripts/ci-check.sh check)
+make race         # uncached race detector
+make verify       # all correctness checks (what CI "Go" job runs)
+make smoke        # coverage + paired Client/Server example smoke
+make perf-smoke   # short benchmark smoke (advisory only)
+go test -count=1 ./...                      # quick full test run (~1 min)
+go test -race -count=1 -run '^TestName$' .  # single test under race
+python3 -m unittest scripts/test_qa005_*.py # Phase Q Python evidence tooling tests
+```
+
+Artifacts go to `artifacts/` (git-ignored). Heavy targets (`make benchmark`, `make soak`,
+`scripts/qa005_noise_probe.sh`) are **not** to be run without explicit owner authorization.
+
+## Hard rules (summary — details in workflow-rules.md)
+
+1. `main` is protected: work on a branch, merge through a PR; required checks are
+   `Go` and `Verify Go wire codec against pinned Pinex C++ 1.5.0`.
+2. Never create, move or delete tags (`v1.0.0`, `v1.0.0-rc.1` are immutable).
+3. Do not change public API, wire format, defaults or production Go code without an explicit
+   owner decision recorded in `.codex/DECISION_LOG.md`.
+4. Never claim PASS/qualification without evidence (CI run URL, exact SHA, command output).
+   Partial evidence stays `OPEN` / `INCONCLUSIVE`; the Performance Gate stays DISABLED and no
+   numeric SLA/baseline is approved.
+5. Every status change is recorded in `.codex/TASKS.md` (checkbox + evidence) and
+   `.codex/HANDOFF.md` (new entry at the top); decisions go in `.codex/DECISION_LOG.md`.
+6. Before deleting a branch, confirm all its unique source/docs are already on `main`.

@@ -92,6 +92,7 @@ AutoReconnect is false by default. When enabled, the Client uses one bounded exp
 - `Session.Close()` initiates immediate Forced Close and returns without waiting.
 - `Client.Stop(ctx)` and `Server.Stop(ctx)` are terminal and idempotent. They attempt graceful Unbind and force remaining Sessions when the caller Context expires.
 - `Session.Done()` closes after internal transport/state teardown and terminal-cause publication. It does **not** wait for arbitrary user callbacks.
+- `Client.WaitCallbacks(ctx)` / `Server.WaitCallbacks(ctx)` wait until no Application, Completion or OnClose callback of that owner is running or queued (or `ctx` ends). Call them after `Stop` when the process must not exit while handlers still run.
 - `Session.Err()` exposes the immutable terminal cause after Done; a clean graceful Unbind may have a nil cause.
 
 ## Errors

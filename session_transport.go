@@ -43,10 +43,13 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		}
 	}()
 
+	reader := s.reader
 	var headerBytes [wire.HeaderSize]byte
-	if _, err := io.ReadFull(s.conn, headerBytes[:1]); err != nil {
+	first, err := reader.ReadByte()
+	if err != nil {
 		return inboundFrame{}, err
 	}
+	headerBytes[0] = first
 	firstByteAt := time.Now()
 
 	s.mu.Lock()
@@ -54,15 +57,30 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		(s.role == sessionRoleServer && s.state == SessionStateBinding &&
 			(s.bindResponseWriting || s.bindResponseSent))
 	s.mu.Unlock()
-	if frameAssemblyApplies {
-		// Keep the deadline anchored to the first byte, including the small
-		// Binding->Bound race after the server's Bind Response reaches the peer.
-		if err := s.conn.SetReadDeadline(firstByteAt.Add(s.config.frameAssemblyTimeout)); err != nil {
-			return inboundFrame{}, err
+	// The Frame Assembly deadline stays anchored to the first byte, including
+	// the small Binding->Bound race after the server's Bind Response reaches
+	// the peer. It is armed only when the rest of the Frame is not already
+	// buffered, so complete buffered Frames cost no deadline syscalls.
+	deadlineArmed := false
+	armDeadline := func(needed int) error {
+		if !frameAssemblyApplies || deadlineArmed || reader.Buffered() >= needed {
+			return nil
 		}
+		deadlineArmed = true
+		return s.conn.SetReadDeadline(firstByteAt.Add(s.config.frameAssemblyTimeout))
 	}
 
-	if _, err := io.ReadFull(s.conn, headerBytes[1:]); err != nil {
+	if err := armDeadline(wire.HeaderSize - 1); err != nil {
+		return inboundFrame{}, err
+	}
+	// Peek+Discard reads the rest of the Header without passing a stack
+	// array through an interface (which would heap-allocate it per Frame).
+	rest, err := reader.Peek(wire.HeaderSize - 1)
+	if err != nil {
+		return inboundFrame{}, err
+	}
+	copy(headerBytes[1:], rest)
+	if _, err := reader.Discard(wire.HeaderSize - 1); err != nil {
 		return inboundFrame{}, err
 	}
 	header, err := wire.ParseHeader(headerBytes[:])
@@ -120,24 +138,30 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		if pending == nil || pending.settled || !pending.writerClaimed {
 			ignoreResponse = true
 		} else {
-			completionCharge = s.reserveCompletionLocked(uint64(header.Length))
+			completionCharge = s.reserveCompletionLocked(pending, uint64(header.Length))
 			completionCapacityErr = completionCharge == nil
 		}
 	}
 	s.mu.Unlock()
 
+	if err := armDeadline(bodyLength); err != nil {
+		return inboundFrame{}, err
+	}
 	var body []byte
 	if ignoreRequest || ignoreResponse || completionCapacityErr {
-		if err := drainFrameBody(s.conn, bodyLength); err != nil {
+		if bodyLength < 0 {
+			return inboundFrame{}, ErrProtocol
+		}
+		if _, err := reader.Discard(bodyLength); err != nil {
 			return inboundFrame{}, err
 		}
 	} else if bodyLength > 0 {
 		body = make([]byte, bodyLength)
-		if _, err := io.ReadFull(s.conn, body); err != nil {
+		if _, err := io.ReadFull(reader, body); err != nil {
 			return inboundFrame{}, err
 		}
 	}
-	if frameAssemblyApplies {
+	if deadlineArmed {
 		if err := s.conn.SetReadDeadline(time.Time{}); err != nil {
 			return inboundFrame{}, err
 		}
@@ -156,25 +180,6 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		ignoreResponse:        ignoreResponse,
 		completionCapacityErr: completionCapacityErr,
 	}, nil
-}
-
-func drainFrameBody(conn net.Conn, bodyLength int) error {
-	if bodyLength < 0 {
-		return ErrProtocol
-	}
-	var scratch [4 * 1024]byte
-	remaining := bodyLength
-	for remaining > 0 {
-		chunk := remaining
-		if chunk > len(scratch) {
-			chunk = len(scratch)
-		}
-		if _, err := io.ReadFull(conn, scratch[:chunk]); err != nil {
-			return err
-		}
-		remaining -= chunk
-	}
-	return nil
 }
 
 func (s *Session) noteActivityLocked() {
@@ -200,6 +205,10 @@ func (s *Session) handleInboundFrame(inbound inboundFrame) error {
 	role := s.role
 	s.noteActivityLocked()
 	s.mu.Unlock()
+	// Correctness would allow skipping this wake for Bound traffic (the idle
+	// probe is re-evaluated when the timer fires), but measurements show the
+	// wake keeps a runtime P spinning and lowers single-request round-trip
+	// latency on multi-core hosts; with O(1) deadline lookup it is cheap.
 	s.signalControl()
 
 	switch state {
@@ -315,7 +324,7 @@ func (s *Session) handlePreBindRequest(frame wire.Frame) error {
 		s.mu.Unlock()
 		return ErrClosing
 	}
-	s.state = SessionStateBinding
+	s.setStateLocked(SessionStateBinding)
 	s.bindSequence = frame.Header.Sequence
 	s.bindType = bind.Type
 	s.systemID = bind.SystemID
@@ -402,19 +411,16 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 			inbound.applicationCharge.releaseAll()
 			return nil
 		}
-		payload := frame.Body
-		charge := inbound.applicationCharge
 		task := callbackTask{
-			session: s,
-			name:    "OnRequest",
-			run: func() {
-				charge.releaseQueue()
-				defer charge.releaseRetained()
-				s.handlers.onRequest(s, Request{Sequence: frame.Header.Sequence, Payload: payload})
-			},
-			cancel: func() { charge.releaseAll() },
+			session:           s,
+			name:              "OnRequest",
+			kind:              callbackTaskRequest,
+			request:           Request{Sequence: frame.Header.Sequence, Payload: frame.Body},
+			applicationCharge: inbound.applicationCharge,
 		}
-		accepted := s.enqueueCallbackWithDispatchLock(callbackApplication, task)
+		// State was Bound under this dispatchMu hold, so Forced Close has
+		// not begun: skip the redundant re-check (REV-P09).
+		accepted := s.enqueueCallbackCheckedWithDispatchLock(callbackApplication, task)
 		s.dispatchMu.Unlock()
 		if !accepted {
 			s.beginClose(ErrCapacity, true)
@@ -481,7 +487,7 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 			return ErrClosed
 		}
 		if s.state == SessionStateBound {
-			s.state = SessionStateUnbinding
+			s.setStateLocked(SessionStateUnbinding)
 			s.unbindDeadline = time.Now().Add(s.config.unbindTimeout)
 			if s.enquireLinkQueued && !s.enquireLinkWriting {
 				s.removeQueuedControlSequenceLocked(s.enquireLinkSequence)
@@ -516,8 +522,74 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 	}
 }
 
+// Writer batching bounds (REV-P01). A batch is written with one vectored
+// write and one write deadline. It never exceeds maxWriteBatchFrames frames,
+// nor maxWriteBatchBytes unless its first frame alone is larger, so the
+// WriteTimeout applies to at most max(one Frame, 64 KiB) of data.
+const (
+	maxWriteBatchFrames = 64 // each frame uses at most two iovecs
+	maxWriteBatchBytes  = 64 << 10
+)
+
+// dropFrontFrames removes the first n frames in place, keeping the slice's
+// backing array so a drained queue does not reallocate on the next append.
+func dropFrontFrames(queue []*outboundFrame, n int) []*outboundFrame {
+	if n == 0 {
+		return queue
+	}
+	remaining := copy(queue, queue[n:])
+	clear(queue[remaining:])
+	return queue[:remaining]
+}
+
+// endsWriteBatch reports whether item must be the last frame of its batch:
+// frames with post-write actions or handshake/barrier semantics are written
+// alone at the end of a batch so later frames observe their completed effect.
+func (item *outboundFrame) endsWriteBatch() bool {
+	return item.afterWrite != nil || item.barrier || item.bindRequest || item.bindResponse || item.unbindRequest
+}
+
+func (s *Session) claimOutboundLocked(item *outboundFrame) {
+	if item.bindRequest {
+		s.bindRequestWriting = true
+	}
+	if item.bindResponse {
+		s.bindResponseWriting = true
+	}
+	if item.unbindRequest {
+		s.unbindRequestWriting = true
+	}
+	if item.controlSeq != 0 && item.controlSeq == s.enquireLinkSequence && s.enquireLinkQueued {
+		s.enquireLinkWriting = true
+	}
+	if item.requestSeq != 0 {
+		if pending := s.pending[item.requestSeq]; pending != nil {
+			pending.writerClaimed = true
+		}
+	}
+}
+
+func (s *Session) completeOutboundLocked(item *outboundFrame) {
+	if item.bindRequest {
+		s.bindRequestWriting = false
+		s.bindRequestSent = true
+	}
+	if item.bindResponse {
+		s.bindResponseWriting = false
+		s.bindResponseSent = true
+	}
+	if item.unbindRequest {
+		s.unbindRequestWriting = false
+		s.unbindRequestSent = true
+	}
+}
+
 func (s *Session) writerLoop() {
 	defer s.wg.Done()
+	var batch []*outboundFrame
+	var buffers net.Buffers
+	// pending is reused so passing its address to WriteTo allocates once.
+	pending := new(net.Buffers)
 	for {
 		s.mu.Lock()
 		for len(s.controlQueue) == 0 && len(s.appQueue) == 0 && len(s.barrierQueue) == 0 && !s.isClosingLocked() {
@@ -528,70 +600,76 @@ func (s *Session) writerLoop() {
 			return
 		}
 
-		var item *outboundFrame
-		switch {
-		case len(s.controlQueue) > 0:
-			item = s.controlQueue[0]
-			s.controlQueue[0] = nil
-			s.controlQueue = s.controlQueue[1:]
-		case len(s.appQueue) > 0:
-			item = s.appQueue[0]
-			s.appQueue[0] = nil
-			s.appQueue = s.appQueue[1:]
-		case len(s.barrierQueue) > 0:
-			// Unbind is a FIFO barrier: it cannot pass any previously admitted
-			// Application Stream frame, but it uses independent control reserve.
-			item = s.barrierQueue[0]
-			s.barrierQueue[0] = nil
-			s.barrierQueue = s.barrierQueue[1:]
-		}
-		s.activeWrite = item
-		writeStartedAt := time.Now()
-		if item.bindRequest {
-			s.bindRequestWriting = true
-		}
-		if item.bindResponse {
-			s.bindResponseWriting = true
-		}
-		if item.unbindRequest {
-			s.unbindRequestWriting = true
-		}
-		if item.controlSeq != 0 && item.controlSeq == s.enquireLinkSequence && s.enquireLinkQueued {
-			s.enquireLinkWriting = true
-		}
-		if item.requestSeq != 0 {
-			if pending := s.pending[item.requestSeq]; pending != nil {
-				pending.writerClaimed = true
+		batch = batch[:0]
+		buffers = buffers[:0]
+		batchBytes := 0
+		wakeControl := false
+		// Priority order: control, then Application FIFO, then the Unbind
+		// barrier, which can never pass a previously admitted Application
+		// frame. Queues are read by index and compacted once per batch.
+		controlTaken, appTaken, barrierTaken := 0, 0, 0
+		for len(batch) < maxWriteBatchFrames {
+			var item *outboundFrame
+			var taken *int
+			switch {
+			case controlTaken < len(s.controlQueue):
+				item, taken = s.controlQueue[controlTaken], &controlTaken
+			case appTaken < len(s.appQueue):
+				item, taken = s.appQueue[appTaken], &appTaken
+			case barrierTaken < len(s.barrierQueue):
+				item, taken = s.barrierQueue[barrierTaken], &barrierTaken
+			}
+			if item == nil {
+				break
+			}
+			if len(batch) > 0 && batchBytes+item.size() > maxWriteBatchBytes {
+				break
+			}
+			*taken++
+			s.claimOutboundLocked(item)
+			batch = append(batch, item)
+			buffers = append(buffers, item.bytes)
+			if len(item.payload) > 0 {
+				buffers = append(buffers, item.payload)
+			}
+			batchBytes += item.size()
+			if item.control {
+				wakeControl = true
+			}
+			if item.endsWriteBatch() {
+				wakeControl = true
+				break
 			}
 		}
+		s.controlQueue = dropFrontFrames(s.controlQueue, controlTaken)
+		s.appQueue = dropFrontFrames(s.appQueue, appTaken)
+		s.barrierQueue = dropFrontFrames(s.barrierQueue, barrierTaken)
+		s.activeWrite = batch[len(batch)-1]
+		writeStartedAt := time.Now()
 		s.mu.Unlock()
 
-		err := writeFullFrameUntil(s.conn, item.bytes, writeStartedAt.Add(s.config.writeTimeout))
+		// WriteTo consumes its receiver; keep buffers for reuse.
+		*pending = buffers
+		err := writeBuffersUntil(s.conn, pending, writeStartedAt.Add(s.config.writeTimeout))
 
 		s.mu.Lock()
-		s.releaseFrameChargeLocked(item)
-		if s.activeWrite == item {
-			s.activeWrite = nil
+		for _, item := range batch {
+			s.releaseFrameChargeLocked(item)
 		}
+		s.activeWrite = nil
 		if err == nil && !s.isClosingLocked() {
 			// A successfully written frame resets inactivity just like an
 			// inbound frame. Cancel a probe that was queued behind this Write.
 			s.noteActivityLocked()
-			if item.bindRequest {
-				s.bindRequestWriting = false
-				s.bindRequestSent = true
-			}
-			if item.bindResponse {
-				s.bindResponseWriting = false
-				s.bindResponseSent = true
-			}
-			if item.unbindRequest {
-				s.unbindRequestWriting = false
-				s.unbindRequestSent = true
+			for _, item := range batch {
+				s.completeOutboundLocked(item)
 			}
 		}
 		s.mu.Unlock()
-		s.signalControl()
+		// Application-only batches change no control deadline (REV-P03).
+		if wakeControl || err != nil {
+			s.signalControl()
+		}
 
 		if err != nil {
 			if errors.Is(err, ErrWriteTimeout) {
@@ -601,10 +679,33 @@ func (s *Session) writerLoop() {
 			}
 			return
 		}
-		if item.afterWrite != nil {
-			item.afterWrite()
+		for i, item := range batch {
+			if item.afterWrite != nil {
+				item.afterWrite()
+			}
+			batch[i] = nil
 		}
+		clear(buffers)
 	}
+}
+
+// writeBuffersUntil writes every buffer with a single deadline. On a TCP
+// connection net.Buffers uses one vectored write (writev) for the batch.
+func writeBuffersUntil(conn net.Conn, buffers *net.Buffers, deadline time.Time) error {
+	if !time.Now().Before(deadline) {
+		return ErrWriteTimeout
+	}
+	if err := conn.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	if _, err := buffers.WriteTo(conn); err != nil {
+		var netErr net.Error
+		if errors.As(err, &netErr) && netErr.Timeout() {
+			return fmt.Errorf("%w: %v", ErrWriteTimeout, err)
+		}
+		return err
+	}
+	return nil
 }
 
 func writeFullFrame(conn net.Conn, frame []byte, timeout time.Duration) error {
@@ -629,7 +730,8 @@ func writeFullFrameUntil(conn net.Conn, frame []byte, deadline time.Time) error 
 			written += n
 		}
 		if err != nil {
-			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
 				return fmt.Errorf("%w: %v", ErrWriteTimeout, err)
 			}
 			return err

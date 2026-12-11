@@ -17,7 +17,7 @@ func NewServer(options ...ServerOption) (*Server, error)
 
 Constructors apply all supplied Functional Options, validate the effective configuration and retain an immutable snapshot. They do not dial, listen, open sockets or start goroutines.
 
-A Client requires both `WithClientAddress` and `WithClientSystemID`. A Server requires `WithServerListenAddress`.
+A Client requires both `WithClientAddress` and `WithClientSystemID`. A Server requires `WithServerListenAddress` or `WithServerListener` (not both). `WithClientDialer` and `WithServerListener` plug in TLS or other transports; see [CONFIGURATION.md](CONFIGURATION.md#tls-and-custom-transports).
 
 ## Client
 
@@ -84,6 +84,27 @@ func (s *Session) Diagnostics() SessionDiagnostics
 - `Err` returns the terminal cause and is immutable after Done. A clean graceful Unbind may have a nil cause.
 - `State`, `ProtocolVersion`, `SystemID` and `RemoteAddr` expose Session state, selected wire version and peer identity/address.
 - `Diagnostics()` returns a typed `SessionDiagnostics` snapshot: `CallbackPanicDiagnostics` contains `First`, `Recent`, `OnClose`, `Dropped` and safe rendered `PanicRecord` values. It does not expose raw recovered graphs. The Recent text budget does not bound all heap memory.
+
+## Observability
+
+- `Session.Stats()` returns `SessionStats`: state, pending Requests and the inbound/outbound
+  Application queue depth (frames and bytes), read consistently under the Session lock.
+- `Client.Stats()` / `Server.Stats()` return the owner-wide resource usage (outstanding
+  Request credits, retained bytes, queued Application bytes/frames on a Server) and one
+  `WorkerPoolStats` per callback pool. `ServerStats` also counts Bound and pre-Bind Sessions.
+- `WithClientLogger` / `WithServerLogger` accept an optional `neta.Logger`: any value with
+  `Debug`, `Info`, `Warn` and `Error(msg string, args ...any)` methods (alternating key/value
+  args). `*slog.Logger` satisfies it directly; other libraries (zap, zerolog, fluxlog, ...) plug
+  in through a small adapter — see [examples/custom-logger](../examples/custom-logger). When set,
+  the library logs connect/reconnect failures, Accept retries and failures, Bound, close cause
+  and recovered callback panics. The default is nil (a nil pointer counts as nil): nothing is
+  logged. The logger runs on library goroutines, possibly concurrently, and must not block.
+  Every Server "session closed" record is emitted before `Server.Stop` returns, so the logger
+  may be closed right after Stop.
+- `Session.Diagnostics()` keeps the detailed callback panic history.
+
+Stats are snapshots for dashboards and debugging; they take short internal locks, so poll them
+at human time scales (for example once per second), not per message.
 
 ## Public data and callback types
 

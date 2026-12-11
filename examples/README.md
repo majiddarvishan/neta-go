@@ -68,6 +68,20 @@ Session.Done, Client.Stop and Server.Stop(ctx) wait for internal transport teard
 
 See [server-peer-router](server-peer-router/README.md) for a JSON/CLI Server with configurable route keys and a registry of Bound Client Sessions. Pair it with [client-peer-router](client-peer-router/main.go), which uses `WithClientOnRequestHandler` and responds with `SendResponse`; each side can originate Requests independently. These two commands are outside the historical twelve-command Phase-D validation matrix.
 
+## Custom logger (separate module)
+
+`examples/custom-logger` shows how to hand the library your own logger through `neta.Logger`.
+It is a **separate Go module** (it depends on [fluxlog](https://github.com/majiddarvishan/fluxlog),
+and the root module keeps zero third-party dependencies), so it is not part of `./examples/...`
+or the 14-command count above. It runs a Server and a Client in one process:
+
+~~~bash
+cd examples/custom-logger
+go run . -logger=fluxlog   # fluxlog through the small fluxlogAdapter (fluxlog_adapter.go)
+go run . -logger=slog      # *slog.Logger passed directly, no adapter
+go run . -logger=none      # no logger: the library logs nothing (the default)
+~~~
+
 ## Fast Development verification
 
 ~~~bash

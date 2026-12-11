@@ -1802,3 +1802,59 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Accounting:** `P9-06` (actual publication) is **[x] CLOSED under the explicit owner override in §85**, but independent release/readiness reviews `R-01`, `R-02` stay OPEN. The originally normalized **20** work packages decrease by one: **19 outstanding = 10 Qualification + 7 Owner Decisions + 2 Release**. There is **no** technical sign-off for Q-ENV-01, Q-COR-01..04, QA-004/005 or MEM-004/005/006, no accepted canonical `retained-attributed-B`, numeric baseline or absolute SLA; mandatory Performance Gate remains DISABLED. [Official qualification-gap notes](../docs/RELEASE_V1.0.0_NOTES.md).
 
 **Branch-cleanup trigger is separate:** [GA evidence marker](GA_RELEASE_VERIFIED_2026-11-20.md) is the one-shot input to the [obsolete merged branch cleanup workflow](../.github/workflows/cleanup-merged-release-branches.yml). The 11 former merged #28–#38 source branches, GA #39 source branch and current verification PR source branch may be deleted only with `merged_at!=null`, base main, live branch HEAD identical to merged PR's head SHA, and not protected. **This decision is not a claim that cleanup already ran**; verify branch listing and workflow outcome after this documentation PR merges. Preserve both tags and main.
+
+## 87. REV improvement backlog — owner authorizes implementation of all items (2026-12-10)
+
+**Owner instruction (2026-12-10):** "commit and push, and implement all of these proposals one by one" for the 24 REV-* tasks in [TASKS.md](TASKS.md) from the [architecture/performance/usability review](NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md).
+
+**Scope authorized:** implementation on branch `feature/rev-improvements-2026-12-10`, one commit per task, including the items marked [OD]: REV-P03 supersedes the QA-004 "linear scan preserved" implementation choice (the QA-004 detection-latency contract itself is unchanged); additive Public API for v1.1.0 (REV-U01..U08, REV-P07); default/behavior hardening in REV-S02.
+
+**Boundaries kept:** wire format unchanged and V1/V2 byte-identical; existing Public API unchanged (additions only); no tag, release, Performance Gate, numeric baseline or SLA. Benchmark numbers are local advisory evidence only. Merge to protected `main` still requires a PR with green required checks and owner review.
+
+## 88. User-supplied logger through the `neta.Logger` interface (2026-12-11)
+
+**Owner instruction (2026-12-11):** before testing, let the user hand the library their own Logger (for example [fluxlog](https://github.com/majiddarvishan/fluxlog)); the library uses it when given, otherwise its default; add an example.
+
+**Decision:** new exported interface `Logger { Debug, Info, Warn, Error(msg string, args ...any) }` (slog method set). `WithClientLogger` / `WithServerLogger` take `Logger` instead of `*slog.Logger`. These options were added in REV-U07 on this branch and are **not in `v1.0.0`**, so no released API changes; every existing `*slog.Logger` call site still compiles. A nil interface or nil pointer is normalized to "no logger".
+
+**Default kept:** with no logger the library stays silent (unchanged REV-U07 default). Switching the default to e.g. `slog.Default()` would be a default/behavior change and needs a separate owner decision.
+
+**Related fix (REV-U07 logger, unreleased):** `Server.sessionDone` logged "session closed" after removing the Session from the registry, so `Server.Stop` could return before that log (observed: fluxlog `io: read/write on closed pipe` after the user closed the logger). The log is now emitted while the Session is still registered.
+
+**Example:** `examples/custom-logger` is a separate Go module (fluxlog → zerolog, lumberjack); the root module stays dependency-free. Wire format, defaults and other public API unchanged; no tag.
+
+## 89. REV-P10 worker-pool lock work authorized; REV-P15 added (2026-12-11)
+
+**Owner instruction (2026-12-11):** after the REV-P09 server results, "do 2 and 3": (2) reduce `Session.mu` contention in `sendRequest`, (3) REV-P10 worker-pool lock sharding ([OD WORKER-002/006 fairness]).
+
+**Decision / scope taken:** (2) is recorded as **REV-P15** (wake the Writer outside `mu`, narrow `finishAdmissionLocked` broadcast) — no contract change. (3) is implemented as **step 1**: start Completion/OnClose tasks in the same pool critical section that takes the lane from the ready list (one pool-lock acquisition per callback instead of two). This keeps WORKER-002/006 semantics: global per-class round-robin over ready Sessions, per-Session FIFO and concurrency, owner/class worker ceiling, lazy workers and idle retirement are unchanged.
+
+**Deferred (needs a follow-up owner decision after server evidence):** full sharding changes the fairness model to per-shard round-robin with work stealing, needs a cross-shard lost-wakeup protocol, and breaks the Phase Q V20 overlay M1 observer, which reads the pool lock/map/worker count directly (V21 port required). The measured ceiling is the pool lock share of mutex delay (≈17% at cpu 8 on the owner server).
+
+**Boundaries:** no public API, wire, default or tag change; benchmarks advisory only.
+
+## 90. REV-P15 and REV-P10 step 1 reverted; full REV-P10 sharding not pursued (2026-12-11)
+
+**Evidence:** owner server campaign `3adf7d3e50b1` vs `7d90acc` (i5-12400, `-cpu 4,8`, count 10): sec/op geomean +0.35% (18 faster / 34 slower / 100 unchanged). One Session with 16–64 producers (64B–1KiB) +3..+5% slower; CallbackConcurrency Completion +1..+2% slower; 1–4 producers −2..−4% faster. Mutex delay fell (100.3 → 93.5 ms) but `writev` CPU share rose (26.4% → 27.4%): waking the Writer outside `mu` shrank its batches; the inline pool claim lengthened the pool critical section.
+
+**Owner decision (2026-12-11):** revert both (`git revert` of `8a0d364` and `3adf7d3`); runtime and Phase Q overlay identical to `7d90acc`. Keep the two new scheduler tests (Completion round-robin, Goexit accounting). REV-P10 full sharding is not pursued: the measured upside does not justify the V21 overlay port, cross-shard wakeup protocol and fairness change. REV-P14 must treat Writer batch size as the primary metric.
+
+**Boundaries:** no public API, wire, default or tag change; benchmarks advisory only.
+
+## 91. Owner target workload; measurement before further optimization (2026-12-11)
+
+**Owner input (2026-12-11):** the project needs up to 100 Sessions, ≈1 KB messages, ≈100,000 messages/s, and very low latency with a 2 ms ceiling. The owner asked to stop trial-and-error tuning.
+
+**Decision:** further performance work is driven by an open-loop target-workload harness (REV-Q06) instead of closed-loop micro-benchmarks and mutex-delay metrics. The server CPU profile already shows syscalls ≈41% and goroutine park/wake ≈21% of CPU versus <5% for locks, so candidate changes must state a predicted effect on syscalls/msg, context switches/msg, allocations/msg or tail latency and are checked with targeted interleaved A/B before a full campaign. **Owner clarification (2026-12-11):** 100k msg/s is the **total** across all Sessions; the 2 ms budget is **one-way p99**; peers are connected by a **10 Gbps** network. The harness runs over loopback, so it measures library + kernel cost; real-network one-way latency adds NIC/switch time (≈1 µs serialization for 1 KB at 10 Gbps plus switch/NIC latency), to be confirmed later with a two-host run.
+
+**Boundaries:** test/script only; no public API, wire, default or tag change; results advisory, no SLA.
+
+## 92. Release v1.1.0 authorized — squash-merge to main and annotated tag (2026-12-11)
+
+**Owner instruction (2026-12-11):** "version, merge and tag". Owner chose **`v1.1.0`** (semver minor for the additive REV API, as anticipated in §87) and a **squash merge** (keeps the 7 MB test binary committed in `abe6437` and removed in `8603368` out of `main` history).
+
+**Scope authorized:** bump `VERSION` to `v1.1.0`, finalize `CHANGELOG.md`, README/STATUS and `docs/RELEASE_V1.1.0_NOTES.md`; open a PR from `feature/rev-improvements-2026-12-10`; squash-merge only after the required checks (`Go`, `Verify Go wire codec against pinned Pinex C++ 1.5.0`) pass; create **one immutable annotated tag `v1.1.0`** on the resulting `main` commit after the post-merge required checks pass, and push it. This is a narrow exception to the standing "never create tags" rule for this one tag only.
+
+**Unchanged:** `v1.0.0`, `v1.0.1`, `v1.0.0-rc.1` are not moved or deleted. No SLA/baseline, Performance Gate stays DISABLED, Phase Q packages stay OPEN.
+
+**Note:** tag `v1.0.1` (annotated, "Phase Q qualification harness update", on `d81608f`, runtime identical to `v1.0.0`) exists on origin but was not recorded in `.codex/`; it is recorded here and in `CHANGELOG.md`.

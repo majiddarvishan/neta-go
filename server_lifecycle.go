@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -32,9 +33,13 @@ func (s *Server) Start() error {
 	}
 	s.mu.Unlock()
 
-	listener, err := net.Listen("tcp", s.config.listenAddress)
-	if err != nil {
-		return fmt.Errorf("neta: listen: %w", err)
+	listener := s.config.listener
+	if listener == nil {
+		var err error
+		listener, err = net.Listen("tcp", s.config.listenAddress)
+		if err != nil {
+			return fmt.Errorf("neta: listen: %w", err)
+		}
 	}
 
 	ready := make(chan struct{})
@@ -97,10 +102,47 @@ func (s *Server) AcceptErr() error {
 	return s.acceptErr
 }
 
+// Session returns the Bound Session whose peer presented systemID, if any.
+// Use it to route Server-originated Requests without keeping a registry.
+func (s *Server) Session(systemID string) (*Session, bool) {
+	if s == nil {
+		return nil, false
+	}
+	s.mu.Lock()
+	session := s.boundIDs[systemID]
+	s.mu.Unlock()
+	if session == nil || session.State() != SessionStateBound {
+		return nil, false
+	}
+	return session, true
+}
+
+// Sessions returns a snapshot of the currently Bound Sessions in no
+// particular order. A Session may close at any time after the snapshot.
+func (s *Server) Sessions() []*Session {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	sessions := make([]*Session, 0, len(s.boundIDs))
+	for _, session := range s.boundIDs {
+		sessions = append(sessions, session)
+	}
+	s.mu.Unlock()
+	bound := sessions[:0]
+	for _, session := range sessions {
+		if session.State() == SessionStateBound {
+			bound = append(bound, session)
+		}
+	}
+	return bound
+}
+
 func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done chan<- struct{}) {
 	close(ready)
 	defer close(done)
 
+	var acceptBackoff time.Duration
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
@@ -110,14 +152,22 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			if stopping {
 				return
 			}
-			var netErr net.Error
-			if errors.As(err, &netErr) && netErr.Temporary() {
-				timer := time.NewTimer(5 * time.Millisecond)
+			if retryableAcceptError(err) {
+				// Capped exponential backoff, as in net/http, so a sustained
+				// resource shortage (for example EMFILE) does not spin.
+				acceptBackoff = nextAcceptBackoff(acceptBackoff)
+				if logger := s.config.owner.logger; logger != nil {
+					logger.Warn("neta: accept failed; retrying", "error", err, "backoff", acceptBackoff)
+				}
+				timer := time.NewTimer(acceptBackoff)
 				<-timer.C
 				continue
 			}
 			// Even net.ErrClosed is unexpected if Stop did not close this
 			// listener. Publish the failure before AcceptDone is closed.
+			if logger := s.config.owner.logger; logger != nil {
+				logger.Error("neta: accept stopped", "error", err)
+			}
 			s.mu.Lock()
 			if !s.stopping && s.acceptErr == nil {
 				s.acceptErr = fmt.Errorf("neta: accept: %w", err)
@@ -127,6 +177,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			return
 		}
 
+		acceptBackoff = 0
 		acceptedAt := time.Now()
 		s.mu.Lock()
 		if s.stopping {
@@ -139,6 +190,22 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			_ = conn.Close()
 			continue
 		}
+		remoteIP := ""
+		if s.config.maxPendingPreBindPerIP != 0 {
+			remoteIP = addrIP(conn.RemoteAddr())
+			if s.pendingPerIP[remoteIP] >= s.config.maxPendingPreBindPerIP {
+				s.mu.Unlock()
+				_ = conn.Close()
+				if logger := s.config.owner.logger; logger != nil {
+					logger.Warn("neta: pre-bind per-IP limit reached; connection closed", "remote_ip", remoteIP)
+				}
+				continue
+			}
+			if s.pendingPerIP == nil {
+				s.pendingPerIP = make(map[string]uint32)
+			}
+			s.pendingPerIP[remoteIP]++
+		}
 		s.pendingSockets++
 		s.mu.Unlock()
 
@@ -148,6 +215,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			onClose:         s.config.onClose,
 			onBoundInternal: s.sessionBecameBound,
 			onDoneInternal:  s.sessionDone,
+			logger:          s.config.owner.logger,
 		}
 		session, err := newServerPreBindSessionUnstarted(
 			conn,
@@ -160,7 +228,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 		)
 		if err != nil {
 			_ = conn.Close()
-			s.releasePendingSocket()
+			s.releasePendingSocket(remoteIP)
 			continue
 		}
 
@@ -169,7 +237,7 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 			s.mu.Unlock()
 			session.onCloseCredit.release()
 			_ = conn.Close()
-			s.releasePendingSocket()
+			s.releasePendingSocket(remoteIP)
 			return
 		}
 		s.sessions[session] = struct{}{}
@@ -182,12 +250,76 @@ func (s *Server) acceptLoop(listener net.Listener, ready chan<- struct{}, done c
 	}
 }
 
-func (s *Server) releasePendingSocket() {
+const (
+	minAcceptBackoff = 5 * time.Millisecond
+	maxAcceptBackoff = time.Second
+)
+
+func nextAcceptBackoff(previous time.Duration) time.Duration {
+	if previous <= 0 {
+		return minAcceptBackoff
+	}
+	if next := 2 * previous; next < maxAcceptBackoff {
+		return next
+	}
+	return maxAcceptBackoff
+}
+
+// retryableAcceptError reports whether Accept may succeed later on the same
+// listener. net.Error.Temporary is deprecated; resource exhaustion errors are
+// identified explicitly, and a Timeout from a listener deadline is retryable.
+func retryableAcceptError(err error) bool {
+	if errors.Is(err, syscall.EMFILE) || errors.Is(err, syscall.ENFILE) ||
+		errors.Is(err, syscall.ENOBUFS) || errors.Is(err, syscall.ENOMEM) ||
+		errors.Is(err, syscall.ECONNABORTED) || errors.Is(err, syscall.ECONNRESET) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+func (s *Server) releasePendingSocket(remoteIP string) {
 	s.mu.Lock()
+	s.releasePendingSocketLocked(remoteIP)
+	s.mu.Unlock()
+}
+
+// releasePendingSocketLocked returns one global Pre-Bind slot and, when the
+// per-IP limit is enabled, the slot of remoteIP.
+func (s *Server) releasePendingSocketLocked(remoteIP string) {
 	if s.pendingSockets > 0 {
 		s.pendingSockets--
 	}
-	s.mu.Unlock()
+	if s.config.maxPendingPreBindPerIP == 0 {
+		return
+	}
+	if n := s.pendingPerIP[remoteIP]; n > 1 {
+		s.pendingPerIP[remoteIP] = n - 1
+	} else {
+		delete(s.pendingPerIP, remoteIP)
+	}
+}
+
+// preBindIP is the key used by the per-IP Pre-Bind limit for an admitted Session.
+func (s *Server) preBindIP(session *Session) string {
+	if s.config.maxPendingPreBindPerIP == 0 {
+		return ""
+	}
+	return addrIP(session.RemoteAddr())
+}
+
+func addrIP(addr net.Addr) string {
+	switch a := addr.(type) {
+	case *net.TCPAddr:
+		return a.IP.String()
+	case nil:
+		return ""
+	}
+	host, _, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return addr.String()
+	}
+	return host
 }
 
 // handleBind runs one bounded Pre-Bind admission flow per accepted Session.
@@ -266,25 +398,32 @@ func (s *Server) sessionBecameBound(session *Session) {
 	}
 	if _, exists := s.preBind[session]; exists {
 		delete(s.preBind, session)
-		if s.pendingSockets > 0 {
-			s.pendingSockets--
-		}
+		s.releasePendingSocketLocked(s.preBindIP(session))
 	}
 	s.mu.Unlock()
+	if logger := s.config.owner.logger; logger != nil {
+		logger.Info("neta: session bound", "system_id", systemID, "remote", addrString(session.RemoteAddr()))
+	}
 }
 
 // sessionDone removes only entries still owned by this exact Session pointer.
 // An old Session can never remove a newer Session using the same SystemID.
-func (s *Server) sessionDone(session *Session, _ error) {
+func (s *Server) sessionDone(session *Session, cause error) {
 	s.mu.Lock()
 	systemID := s.sessionIDs[session]
+	if logger := s.config.owner.logger; logger != nil {
+		// Log while the Session is still registered: Stop waits for every
+		// registered Session's Done, so no lifecycle log can be emitted after
+		// Stop returns (a user may close the logger right after Stop).
+		s.mu.Unlock()
+		logger.Info("neta: session closed", "system_id", systemID, "remote", addrString(session.RemoteAddr()), "cause", cause)
+		s.mu.Lock()
+	}
 	delete(s.sessionIDs, session)
 	delete(s.sessions, session)
 	if _, exists := s.preBind[session]; exists {
 		delete(s.preBind, session)
-		if s.pendingSockets > 0 {
-			s.pendingSockets--
-		}
+		s.releasePendingSocketLocked(s.preBindIP(session))
 	}
 	if s.pendingIDs[systemID] == session {
 		delete(s.pendingIDs, systemID)
@@ -293,6 +432,13 @@ func (s *Server) sessionDone(session *Session, _ error) {
 		delete(s.boundIDs, systemID)
 	}
 	s.mu.Unlock()
+}
+
+func addrString(addr net.Addr) string {
+	if addr == nil {
+		return ""
+	}
+	return addr.String()
 }
 
 // Stop is terminal and idempotent. It closes the listener before taking the

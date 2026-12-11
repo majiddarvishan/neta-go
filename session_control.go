@@ -19,15 +19,29 @@ func (s *Session) controlLoop() {
 		now := time.Now()
 		var completionTasks []callbackTask
 		dispatchFailed := false
-		s.dispatchMu.Lock()
 		var closeCause error
 		var forcedClose bool
 
+		// dispatchMu orders Completion settlement with its enqueue, so it is
+		// needed only when an expired Request deadline will be settled. Most
+		// wakes (inbound frames, Enquire Link) settle nothing: skip it then
+		// and re-lock in dispatchMu -> mu order only when required (REV-P09).
 		s.mu.Lock()
 		if s.isClosingLocked() {
 			s.mu.Unlock()
-			s.dispatchMu.Unlock()
 			return
+		}
+		dispatchHeld := false
+		if head := s.deadlineHead; head != nil && !now.Before(head.deadline) {
+			s.mu.Unlock()
+			s.dispatchMu.Lock()
+			dispatchHeld = true
+			s.mu.Lock()
+			if s.isClosingLocked() {
+				s.mu.Unlock()
+				s.dispatchMu.Unlock()
+				return
+			}
 		}
 
 		if !s.preBindDeadline.IsZero() && !now.Before(s.preBindDeadline) &&
@@ -44,12 +58,11 @@ func (s *Session) controlLoop() {
 			closeCause, forcedClose = newOperationError("enquire_link", context.DeadlineExceeded), true
 		}
 
-		if closeCause == nil {
-			for sequence, pending := range s.pending {
-				if pending.settled || now.Before(pending.deadline) {
-					continue
-				}
-				pending.settled = true
+		if closeCause == nil && dispatchHeld {
+			// The deadline list is ordered, so only expired heads are visited.
+			for pending := s.deadlineHead; pending != nil && !now.Before(pending.deadline); pending = s.deadlineHead {
+				sequence := pending.sequence
+				s.settlePendingLocked(pending)
 				if s.deadlineSettlementObserver != nil {
 					// Internal terminal settlement time, never user callback start.
 					s.deadlineSettlementObserver(pending.deadline, time.Now())
@@ -110,13 +123,15 @@ func (s *Session) controlLoop() {
 		next := s.nextDeadlineLocked()
 		s.mu.Unlock()
 
-		for _, task := range completionTasks {
-			if !s.enqueueCallbackWithDispatchLock(callbackCompletion, task) {
-				dispatchFailed = true
-				break
+		if dispatchHeld {
+			for _, task := range completionTasks {
+				if !s.enqueueCallbackWithDispatchLock(callbackCompletion, task) {
+					dispatchFailed = true
+					break
+				}
 			}
+			s.dispatchMu.Unlock()
 		}
-		s.dispatchMu.Unlock()
 		if dispatchFailed {
 			s.beginClose(ErrCapacity, true)
 			return
@@ -170,10 +185,8 @@ func (s *Session) nextDeadlineLocked() time.Time {
 	if s.state == SessionStateBound && s.enquireLinkOutstanding {
 		consider(s.enquireLinkDeadline)
 	}
-	for _, pending := range s.pending {
-		if !pending.settled {
-			consider(pending.deadline)
-		}
+	if s.deadlineHead != nil {
+		consider(s.deadlineHead.deadline)
 	}
 	if s.state == SessionStateBound && s.config.enquireLinkIdleInterval > 0 &&
 		!s.enquireLinkQueued && !s.enquireLinkOutstanding {

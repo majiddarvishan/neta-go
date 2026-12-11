@@ -50,7 +50,7 @@ func (c *Client) Connect(ctx context.Context) error {
 		return nil
 	}
 
-	err, retryable := c.connectAttempt(ctx)
+	retryable, err := c.connectAttempt(ctx)
 	if err != nil {
 		if retryable && c.config.autoReconnect {
 			c.startReconnectSupervisor()
@@ -67,7 +67,7 @@ func (c *Client) Connect(ctx context.Context) error {
 // connectAttempt runs while the caller owns connectGate. Only Dial failures
 // are retryable before the first Bound generation; Bind rejection and Bind
 // timeout are deliberately terminal for that attempt.
-func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
+func (c *Client) connectAttempt(ctx context.Context) (retryable bool, err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -75,7 +75,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		c.mu.Lock()
 		if c.stopped {
 			c.mu.Unlock()
-			return ErrClosed, false
+			return false, ErrClosed
 		}
 		current := c.current
 		c.mu.Unlock()
@@ -83,11 +83,11 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 			break
 		}
 		if current.State() == SessionStateBound {
-			return nil, false
+			return false, nil
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err(), false
+			return false, ctx.Err()
 		case <-current.Done():
 		}
 		c.mu.Lock()
@@ -100,7 +100,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 	c.mu.Lock()
 	if c.stopped {
 		c.mu.Unlock()
-		return ErrClosed, false
+		return false, ErrClosed
 	}
 	c.generation++
 	generation := c.generation
@@ -122,7 +122,11 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 	}()
 
 	dialCtx, dialCancel := context.WithTimeout(attemptCtx, c.config.connectTimeout)
-	conn, dialErr := (&net.Dialer{}).DialContext(dialCtx, "tcp", c.config.address)
+	dial := c.config.dialer
+	if dial == nil {
+		dial = (&net.Dialer{}).DialContext
+	}
+	conn, dialErr := dial(dialCtx, "tcp", c.config.address)
 	dialContextErr := dialCtx.Err()
 	dialCancel()
 
@@ -130,7 +134,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		if conn != nil {
 			_ = conn.Close()
 		}
-		return ctx.Err(), false
+		return false, ctx.Err()
 	}
 	if attemptCtx.Err() != nil {
 		if conn != nil {
@@ -140,21 +144,21 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		stopped := c.stopped
 		c.mu.Unlock()
 		if stopped {
-			return ErrClosed, false
+			return false, ErrClosed
 		}
-		return context.Canceled, false
+		return false, context.Canceled
 	}
 	if errors.Is(dialContextErr, context.DeadlineExceeded) {
 		if conn != nil {
 			_ = conn.Close()
 		}
-		return newOperationError("dial", ErrConnectTimeout), true
+		return true, newOperationError("dial", ErrConnectTimeout)
 	}
 	if dialErr != nil {
-		return newOperationError("dial", dialErr), true
+		return true, newOperationError("dial", dialErr)
 	}
 	if conn == nil {
-		return newOperationError("dial", ErrConnectTimeout), true
+		return true, newOperationError("dial", ErrConnectTimeout)
 	}
 
 	handlers := sessionHandlers{
@@ -164,6 +168,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		onBoundInternal: func(session *Session) {
 			c.clientSessionBound(generation, session)
 		},
+		logger: c.config.owner.logger,
 		onDoneInternal: func(session *Session, cause error) {
 			c.clientSessionDone(generation, session, cause)
 		},
@@ -181,14 +186,14 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		c.resources,
 	)
 	if err != nil {
-		return err, false
+		return false, err
 	}
 
 	if err := session.waitBound(attemptCtx); err != nil {
 		if ctx.Err() != nil {
 			session.Close()
 			<-session.Done()
-			return ctx.Err(), false
+			return false, ctx.Err()
 		}
 		c.mu.Lock()
 		stopped := c.stopped
@@ -196,13 +201,13 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		if stopped || errors.Is(attemptCtx.Err(), context.Canceled) {
 			session.Close()
 			<-session.Done()
-			return ErrClosed, false
+			return false, ErrClosed
 		}
 		cause := session.Err()
 		if cause == nil {
 			cause = err
 		}
-		return cause, false
+		return false, cause
 	}
 
 	if session.State() != SessionStateBound {
@@ -210,7 +215,7 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 		if cause == nil {
 			cause = ErrClosed
 		}
-		return cause, false
+		return false, cause
 	}
 	c.mu.Lock()
 	currentGeneration := !c.stopped &&
@@ -221,9 +226,9 @@ func (c *Client) connectAttempt(ctx context.Context) (error, bool) {
 	if !currentGeneration {
 		session.Close()
 		<-session.Done()
-		return ErrClosed, false
+		return false, ErrClosed
 	}
-	return nil, false
+	return false, nil
 }
 
 func (c *Client) clientSessionBound(generation uint64, session *Session) {
@@ -237,6 +242,9 @@ func (c *Client) clientSessionBound(generation uint64, session *Session) {
 	c.boundGeneration = generation
 	c.boundAt = time.Now()
 	c.mu.Unlock()
+	if logger := c.config.owner.logger; logger != nil {
+		logger.Info("neta: client bound", "address", c.config.address, "generation", generation)
+	}
 }
 
 func (c *Client) clientSessionDone(generation uint64, session *Session, cause error) {
@@ -250,6 +258,9 @@ func (c *Client) clientSessionDone(generation uint64, session *Session, cause er
 	}
 	retry := wasBound && !c.stopped && c.config.autoReconnect && retryableBoundSessionClose(cause)
 	c.mu.Unlock()
+	if logger := c.config.owner.logger; logger != nil && wasBound {
+		logger.Info("neta: client session closed", "address", c.config.address, "generation", generation, "cause", cause, "reconnect", retry)
+	}
 
 	// finishClose invokes this hook immediately before closing Session.Done.
 	// Keep the retiring generation visible internally until Done is published,
@@ -349,11 +360,14 @@ func (c *Client) reconnectLoop(ctx context.Context, done chan struct{}) {
 			return
 		case <-c.connectGate:
 		}
-		err, retryable := c.connectAttempt(ctx)
+		retryable, err := c.connectAttempt(ctx)
 		c.connectGate <- struct{}{}
 		if err == nil {
 			pendingRetry = false
 			continue
+		}
+		if logger := c.config.owner.logger; logger != nil {
+			logger.Warn("neta: reconnect attempt failed", "address", c.config.address, "error", err, "retryable", retryable)
 		}
 		if !retryable {
 			return

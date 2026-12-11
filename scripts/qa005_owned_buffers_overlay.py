@@ -6,6 +6,9 @@ This is an UNQUALIFIED diagnostic. Metadata/closures/Panic objects are excluded,
 and time sampling can miss fast peaks. Never emit retained-attributed-B.
 No repository source file is edited by this script.
 V8 additionally tracks F5 unreserved inbound Body through read/handler; all categories remain incomplete.
+V20 targets the REV runtime (batched Writer, bufio Reader, admission-ordered
+deadline list, co-allocated Request records, Send*Owned). V19 and earlier apply
+only to v1.0.0-era sources; use the git history of this script for those.
 """
 import argparse
 import hashlib
@@ -18,7 +21,7 @@ spec = importlib.util.spec_from_file_location("qa005_charge_probe", ROOT / "qa00
 charge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(charge)
 
-ADAPTER_ID = "QA005-OWNED-BUFFER-OVERLAY-V19-UNQUALIFIED"
+ADAPTER_ID = "QA005-OWNED-BUFFER-OVERLAY-V20-UNQUALIFIED"
 SOURCE_FILES = ("benchmark_test.go", "session.go", "session_internal.go", "session_transport.go", "session_control.go", "resource_charges.go", "types.go", "server_lifecycle.go")
 FIXTURES = ("qa005_qualification_benchmark_test.go", "benchmark_test.go")
 
@@ -65,6 +68,15 @@ func qa005DiscardControlBeforeQueueLocked(s *Session, frame *outboundFrame) {
     frame.qa005Observed = false
 }
 
+// F1 backing responsibility of one outbound frame. A copied frame owns its
+// encoded bytes; an ownership-transfer frame (SendRequestOwned/SendNoWaitOwned)
+// owns the transferred payload, while its Header lives inside the frame
+// metadata (excluded, like all other metadata).
+func qa005FrameBytes(item *outboundFrame) uint64 {
+    if item.qa005OwnedPayload { return uint64(cap(item.payload)) }
+    return uint64(cap(item.bytes))
+}
+
 func qa005SubtractOwnedLocked(s *Session, counter *uint64, amount uint64) {
     if amount == 0 { return }
     next, ok := checkedSubUint64(*counter, amount)
@@ -96,15 +108,15 @@ func qa005ReleasePendingLocked(s *Session, pending *pendingRequest) {
 def patch_internal(content):
     content = replace_once(
         content, "\tafterWrite         func()\n",
-        "\tafterWrite         func()\n\tqa005Observed      bool // overlay-only, one charge per tracked allocation\n\tqa005Enqueued      bool // overlay-only, detect duplicate queue admission\n",
+        "\tafterWrite         func()\n\tqa005Observed      bool // overlay-only, one charge per tracked allocation\n\tqa005Enqueued      bool // overlay-only, detect duplicate queue admission\n\tqa005OwnedPayload  bool // overlay-only, payload transferred by Send*Owned\n",
         "outbound frame identity")
     content = replace_once(
         content, "\tcompletionCapacityErr bool\n",
         "\tcompletionCapacityErr bool\n\tqa005TransientBodyBytes uint64 // overlay-only unreserved inbound Body\n",
         "inbound temporary frame identity")
     content = replace_once(
-        content, "\tactiveWrite               *outboundFrame\n",
-        "\tactiveWrite               *outboundFrame\n"
+        content, "\tsessionAccounting\n",
+        "\tsessionAccounting\n"
         "\tqa005OwnedOutgoingApp     uint64\n"
         "\tqa005OwnedIncomingApp     uint64\n"
         "\tqa005OwnedIncomingReply   uint64\n"
@@ -121,7 +133,7 @@ def patch_internal(content):
         content, "\ts.queuedControlBytes = next\n\tif item.barrier {",
         "\ts.queuedControlBytes = next\n"
         "\tif item.qa005Enqueued { s.qa005OwnedFault = true } else if !item.qa005Observed {\n"
-        "\t\tqa005AddOwnedLocked(s, &s.qa005OwnedControl, uint64(cap(item.bytes)))\n"
+        "\t\tqa005AddOwnedLocked(s, &s.qa005OwnedControl, qa005FrameBytes(item))\n"
         "\t\titem.qa005Observed = true\n"
         "\t}\n"
         "\titem.qa005Enqueued = true\n\tif item.barrier {",
@@ -130,7 +142,7 @@ def patch_internal(content):
         content, "\ts.appQueue = append(s.appQueue, item)\n\ts.cond.Signal()",
         "\ts.appQueue = append(s.appQueue, item)\n"
         "\tif item.qa005Enqueued { s.qa005OwnedFault = true } else if !item.qa005Observed {\n"
-        "\t\tqa005AddOwnedLocked(s, &s.qa005OwnedOutgoingApp, uint64(cap(item.bytes)))\n"
+        "\t\tqa005AddOwnedLocked(s, &s.qa005OwnedOutgoingApp, qa005FrameBytes(item))\n"
         "\t\titem.qa005Observed = true\n"
         "\t}\n"
         "\titem.qa005Enqueued = true\n\ts.cond.Signal()",
@@ -143,9 +155,9 @@ def patch_internal(content):
         "\tif item == nil {\n\t\treturn\n\t}\n"
         "\tif item.qa005Observed {\n"
         "\t\tif item.control {\n"
-        "\t\t\tqa005SubtractOwnedLocked(s, &s.qa005OwnedControl, uint64(cap(item.bytes)))\n"
+        "\t\t\tqa005SubtractOwnedLocked(s, &s.qa005OwnedControl, qa005FrameBytes(item))\n"
         "\t\t} else {\n"
-        "\t\t\tqa005SubtractOwnedLocked(s, &s.qa005OwnedOutgoingApp, uint64(cap(item.bytes)))\n"
+        "\t\t\tqa005SubtractOwnedLocked(s, &s.qa005OwnedOutgoingApp, qa005FrameBytes(item))\n"
         "\t\t}\n"
         "\t\titem.qa005Observed = false\n"
         "\t}\n\tif item.control {",
@@ -181,11 +193,13 @@ def patch_charges(content):
 
 
 def patch_session(content):
-    """Register allocated F1 while holding Session.mu before copying the frame.
+    """Register allocated F1 while holding Session.mu at allocation time.
 
-    Ownership starts at make, not after FIFO admission. An unqueued frame is
-    released by its Send* call's defer; successful admission transfers the same
-    observation to the outboundFrame. All changes exist only in the Go overlay.
+    Ownership starts when neta allocates the encoded frame (copying sends) or
+    accepts a transferred payload (Send*Owned), not after FIFO admission. An
+    unqueued frame is released by its send function's defer; successful
+    admission transfers the same observation to the queued outboundFrame.
+    All changes exist only in the Go overlay.
     """
     builder = ("func buildStreamFrame(command wire.CommandID, status wire.CommandStatus, "
                "sequence uint32, payload []byte) ([]byte, error) {")
@@ -194,62 +208,100 @@ def patch_session(content):
         builder.replace("payload []byte)", "payload []byte, qa005Owner ...*Session)"),
         "frame builder optional observer")
     content = replace_once(
-        content, "\tframe := make([]byte, length)\n",
-        "\tvar frame []byte\n"
+        content, "\tframe := append(header[:wire.HeaderSize:wire.HeaderSize], payload...)\n"
+                 "\treturn frame[:length:length], nil\n",
         "\tif len(qa005Owner) == 0 || qa005Owner[0] == nil {\n"
-        "\t\tframe = make([]byte, length)\n"
-        "\t} else {\n"
+        "\t\tframe := append(header[:wire.HeaderSize:wire.HeaderSize], payload...)\n"
+        "\t\treturn frame[:length:length], nil\n"
+        "\t}\n"
+        "\towner := qa005Owner[0]\n"
+        "\towner.mu.Lock()\n"
+        "\tframe := append(header[:wire.HeaderSize:wire.HeaderSize], payload...)\n"
+        "\tframe = frame[:length:length]\n"
+        "\tqa005AddOwnedLocked(owner, &owner.qa005OwnedOutgoingApp, uint64(cap(frame)))\n"
+        "\tafter := owner.qa005AfterAllocation\n"
+        "\towner.mu.Unlock()\n"
+        "\tif after != nil { after() }\n"
+        "\treturn frame, nil\n",
+        "registered frame allocation")
+    stream = ("func newOutboundStream(item *outboundFrame, command wire.CommandID, status wire.CommandStatus, "
+              "sequence uint32, payload []byte, owned bool) error {")
+    content = replace_once(
+        content, stream,
+        stream.replace("owned bool)", "owned bool, qa005Owner ...*Session)"),
+        "outbound stream optional observer")
+    content = replace_once(
+        content, "\t\tframe, err := buildStreamFrame(command, status, sequence, payload)\n"
+                 "\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\titem.bytes = frame\n",
+        "\t\tframe, err := buildStreamFrame(command, status, sequence, payload, qa005Owner...)\n"
+        "\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n\t\titem.bytes = frame\n"
+        "\t\titem.qa005Observed = len(qa005Owner) != 0 && qa005Owner[0] != nil\n",
+        "copied stream observation")
+    content = replace_once(
+        content, "\titem.payload = payload\n\treturn nil\n",
+        "\titem.payload = payload\n"
+        "\titem.qa005OwnedPayload = true\n"
+        "\tif len(qa005Owner) != 0 && qa005Owner[0] != nil {\n"
         "\t\towner := qa005Owner[0]\n"
         "\t\towner.mu.Lock()\n"
-        "\t\tframe = make([]byte, length)\n"
-        "\t\tqa005AddOwnedLocked(owner, &owner.qa005OwnedOutgoingApp, uint64(cap(frame)))\n"
+        "\t\tqa005AddOwnedLocked(owner, &owner.qa005OwnedOutgoingApp, qa005FrameBytes(item))\n"
+        "\t\titem.qa005Observed = true\n"
         "\t\tafter := owner.qa005AfterAllocation\n"
         "\t\towner.mu.Unlock()\n"
         "\t\tif after != nil { after() }\n"
-        "\t}\n",
-        "registered frame allocation")
-    starts = (
-        "func (s *Session) SendRequest(",
-        "func (s *Session) SendNoWait(",
-        "func (s *Session) SendResponse(",
+        "\t}\n"
+        "\treturn nil\n",
+        "owned payload transfer observation")
+
+    rollback = ("\tqa005Transferred := false\n"
+                "\tif err == nil {\n"
+                "\t\tdefer func() {\n"
+                "\t\t\tif !qa005Transferred {\n"
+                "\t\t\t\ts.mu.Lock()\n"
+                "\t\t\t\tif OBSERVED {\n"
+                "\t\t\t\t\tqa005SubtractOwnedLocked(s, &s.qa005OwnedOutgoingApp, AMOUNT)\n"
+                "\t\t\t\t}\n"
+                "\t\t\t\ts.mu.Unlock()\n"
+                "\t\t\t}\n"
+                "\t\t}()\n"
+                "\t}\n")
+    sends = (
+        # (start marker, next marker, builder call, rollback anchor, observed expr, amount expr, success return)
+        ("func (s *Session) sendRequest(", "func (s *Session) sendNoWait(",
+         "\terr = newOutboundStream(item, wire.CommandStreamRequest, wire.StatusOK, 0, payload, owned)",
+         "item.qa005Observed", "qa005FrameBytes(item)", "\treturn sequence, nil\n"),
+        ("func (s *Session) sendNoWait(", "// SendResponse admits a Stream Response",
+         "\terr = newOutboundStream(item, wire.CommandStreamRequest, wire.StatusOK, 0, payload, owned)",
+         "item.qa005Observed", "qa005FrameBytes(item)", "\treturn sequence, nil\n"),
+        ("func (s *Session) SendResponse(", "func (s *Session) applicationSendErrorLocked(",
+         "\tframe, err := buildStreamFrame(wire.CommandStreamResponse, wire.CommandStatus(status), sequence, payload)",
+         "true", "uint64(cap(frame))", "\treturn nil\n}\n"),
     )
-    end = "func (s *Session) applicationSendErrorLocked("
-    for index, marker in enumerate(starts):
+    for marker, following, call, observed, amount, success in sends:
         begin = content.find(marker)
-        after = content.find(starts[index+1] if index+1 < len(starts) else end, begin+len(marker))
+        after = content.find(following, begin + len(marker)) if begin >= 0 else -1
         if begin < 0 or after < 0:
             raise ValueError("missing send function boundary: " + marker)
         segment = content[begin:after]
-        call = "frame, err := buildStreamFrame("
         if segment.count(call) != 1:
             raise ValueError("send builder call changed: " + marker)
-        line_end = segment.index("\n", segment.index(call))
-        line = segment[segment.index(call):line_end]
-        if not line.endswith("payload)"):
+        call_end = segment.index(call) + len(call)
+        if segment[call_end] != ")" and not call.endswith(")"):
             raise ValueError("unexpected send builder call: " + marker)
-        segment = segment.replace(line, line[:-1] + ", s)", 1)
-        segment = replace_once(
-            segment, "\n\n\ts.mu.Lock()\n\tif err != nil {",
-            "\n\tqa005Transferred := false\n"
-            "\tif err == nil {\n"
-            "\t\tdefer func() {\n"
-            "\t\t\tif !qa005Transferred {\n"
-            "\t\t\t\ts.mu.Lock()\n"
-            "\t\t\t\tqa005SubtractOwnedLocked(s, &s.qa005OwnedOutgoingApp, uint64(cap(frame)))\n"
-            "\t\t\t\ts.mu.Unlock()\n"
-            "\t\t\t}\n"
-            "\t\t}()\n"
-            "\t}\n\n\ts.mu.Lock()\n\tif err != nil {",
-            "unqueued frame rollback " + marker)
-        segment = replace_once(
-            segment, "\titem := &outboundFrame{bytes: frame,",
-            "\titem := &outboundFrame{bytes: frame, qa005Observed: true,",
-            "enqueue ownership transfer " + marker)
-        signal = "\ts.signalControl()"
-        if segment.count(signal) != 1:
+        segment = segment.replace(call, call[:-1] + ", s)", 1)
+        call_line_end = segment.index("\n", segment.index(call[:-1])) + 1
+        segment = (segment[:call_line_end] +
+                   rollback.replace("OBSERVED", observed).replace("AMOUNT", amount) +
+                   segment[call_line_end:])
+        if marker == "func (s *Session) SendResponse(":
+            segment = replace_once(
+                segment, "\titem := &outboundFrame{bytes: frame,",
+                "\titem := &outboundFrame{bytes: frame, qa005Observed: true,",
+                "enqueue ownership transfer " + marker)
+        if segment.count(success) != 1:
             raise ValueError("unexpected send success boundary: " + marker)
-        before_signal = segment.index(signal)
-        last_finish = segment.rfind("\ts.finishAdmissionLocked()\n", 0, before_signal)
+        success_at = segment.index(success)
+        last_finish = segment.rfind("\ts.finishAdmissionLocked()\n", 0, success_at)
         if last_finish < 0:
             raise ValueError("missing final admission completion: " + marker)
         segment = (segment[:last_finish] + "\tqa005Transferred = true\n" +
@@ -265,8 +317,8 @@ def patch_session(content):
         "Unbind control pre-Queue responsibility")
     content = replace_once(
         content,
-        "\ts.pending[sequence] = pending\n",
-        "\ts.pending[sequence] = pending\n"
+        "\tearliest := s.addPendingLocked(sequence, pending)\n",
+        "\tearliest := s.addPendingLocked(sequence, pending)\n"
         "\tqa005RegisterPendingLocked(s, pending) // accepted SendRequest; Session.mu held\n",
         "M1 pending admission identity")
     content = replace_once(
@@ -292,7 +344,7 @@ def patch_control(content):
 def patch_transport(content):
     content = replace_once(
         content,
-        "\t\tbody = make([]byte, bodyLength)\n\t\tif _, err := io.ReadFull(s.conn, body);",
+        "\t\tbody = make([]byte, bodyLength)\n\t\tif _, err := io.ReadFull(reader, body);",
         "\t\tbody = make([]byte, bodyLength)\n"
         "\t\tif applicationCharge != nil || completionCharge != nil {\n"
         "\t\t\ts.mu.Lock()\n"
@@ -310,7 +362,7 @@ def patch_transport(content):
         "\t\t\tqa005AddOwnedLocked(s, &s.qa005OwnedInboundTransient, qa005TransientBodyBytes)\n"
         "\t\t\ts.mu.Unlock()\n"
         "\t\t}\n"
-        "\t\tif _, err := io.ReadFull(s.conn, body);",
+        "\t\tif _, err := io.ReadFull(reader, body);",
         "inbound body allocation")
     content = replace_once(
         content,
@@ -778,7 +830,7 @@ func TestQA005OwnedOverlayApplicationCompletionLifetimes(t *testing.T) {
         s.mu.Unlock(); t.Fatal("Application Body was not released once")
     }
 
-    completion := s.reserveCompletionLocked(22)
+    completion := s.reserveCompletionLocked(&pendingRequest{}, 22)
     if completion == nil { s.mu.Unlock(); t.Fatal("Completion reservation rejected") }
     completion.qa005BodyBytes = 12
     qa005AddOwnedLocked(s, &s.qa005OwnedIncomingReply, 12)
@@ -899,6 +951,106 @@ func TestQA005OwnedOverlayForcedCloseDuringBuild(t *testing.T) {
     s.mu.Unlock()
 }
 
+// REV-P07: an ownership-transfer send makes neta responsible for the caller's
+// payload backing (its Header lives in frame metadata). A forced Close after the
+// transfer is registered must roll it back exactly once; no pending identity leaks.
+func TestQA005OwnedOverlayOwnedSendCloseRollback(t *testing.T) {
+    for _, request := range []bool{false, true} {
+        s := newSession(nil, defaultSessionConfig(), sessionIdentity{}, nil, sessionHandlers{})
+        allocated := make(chan struct{})
+        resume := make(chan struct{})
+        s.mu.Lock()
+        s.state = SessionStateBound
+        s.qa005AfterAllocation = func() { close(allocated); <-resume }
+        s.mu.Unlock()
+        payload := make([]byte, 40, 96)
+        results := make(chan error, 1)
+        go func() {
+            var err error
+            if request {
+                _, err = s.SendRequestOwned(payload, func(Response, error) {})
+            } else {
+                _, err = s.SendNoWaitOwned(payload)
+            }
+            results <- err
+        }()
+        select {
+        case <-allocated:
+        case <-time.After(2*time.Second): t.Fatal("owned send did not register its payload")
+        }
+        s.mu.Lock()
+        if s.qa005OwnedOutgoingApp != 96 || s.qa005OwnedFault {
+            s.mu.Unlock(); t.Fatalf("owned payload = %d, want backing cap 96", s.qa005OwnedOutgoingApp)
+        }
+        s.mu.Unlock()
+        s.beginClose(ErrClosed, true)
+        close(resume)
+        if err := <-results; !errors.Is(err, ErrClosed) { t.Fatalf("owned send after Close = %v", err) }
+        select {
+        case <-s.Done():
+        case <-time.After(2*time.Second): t.Fatal("Done did not follow owned admission cleanup")
+        }
+        s.mu.Lock()
+        if s.qa005OwnedOutgoingApp != 0 || s.qa005OwnedTotal != 0 || len(s.qa005M1PendingLive) != 0 || s.qa005OwnedFault || s.qa005M1PendingFault {
+            s.mu.Unlock(); t.Fatal("owned payload rollback invalid")
+        }
+        s.mu.Unlock()
+    }
+}
+
+// REV-P01/P04/P07: copied and ownership-transfer frames written by the batching
+// Writer (one writev per batch) are each released exactly once, and every
+// co-allocated Request record leaves the M1 identity ledger at Completion.
+func TestQA005OwnedOverlayBatchedWriterMixedRelease(t *testing.T) {
+    local, peer := net.Pipe()
+    go func() { _, _ = io.Copy(io.Discard, peer) }()
+    defer peer.Close()
+    config := defaultSessionConfig()
+    config.enquireLinkIdleInterval = 0
+    dispatcher := &testSessionDispatcher{}
+    s := newTestBoundSession(local, config, dispatcher, sessionHandlers{})
+    const frames = 3*maxWriteBatchFrames + 5
+    requests := 0
+    for i := 0; i < frames; i++ {
+        var err error
+        switch i % 3 {
+        case 0:
+            _, err = s.SendNoWait([]byte("copied"))
+        case 1:
+            _, err = s.SendNoWaitOwned(make([]byte, 24, 48))
+        default:
+            _, err = s.SendRequestOwned(make([]byte, 16, 32), func(Response, error) {})
+            requests++
+        }
+        if err != nil { t.Fatalf("send %d: %v", i, err) }
+    }
+    deadline := time.Now().Add(5*time.Second)
+    for {
+        s.mu.Lock()
+        drained := s.queuedAppFrames == 0 && s.activeWrite == nil && len(s.appQueue) == 0
+        outgoing, live, fault := s.qa005OwnedOutgoingApp, len(s.qa005M1PendingLive), s.qa005OwnedFault
+        s.mu.Unlock()
+        if drained {
+            if outgoing != 0 || fault { t.Fatalf("written frames still owned: %d fault=%v", outgoing, fault) }
+            if live != requests { t.Fatalf("pending identities = %d, want %d", live, requests) }
+            break
+        }
+        if time.Now().After(deadline) { t.Fatal("writer did not drain") }
+        time.Sleep(time.Millisecond)
+    }
+    s.Close()
+    waitDone(t, s)
+    dispatcher.mu.Lock()
+    completions := append([]callbackTask(nil), dispatcher.completion...)
+    dispatcher.mu.Unlock()
+    for _, task := range completions { task.run() }
+    s.mu.Lock()
+    defer s.mu.Unlock()
+    if s.qa005OwnedTotal != 0 || len(s.qa005M1PendingLive) != 0 || s.qa005OwnedFault || s.qa005M1PendingFault || s.resourceAccountingFailed {
+        t.Fatalf("after Close+Completion: total=%d pending=%d fault=%v/%v", s.qa005OwnedTotal, len(s.qa005M1PendingLive), s.qa005OwnedFault, s.qa005M1PendingFault)
+    }
+}
+
 // The Queue charge ends at callback start; both F2 and F3 must survive Done
 // while a user callback remains active, then release when that callback returns.
 func TestQA005OwnedOverlayCallbacksAfterDone(t *testing.T) {
@@ -906,7 +1058,7 @@ func TestQA005OwnedOverlayCallbacksAfterDone(t *testing.T) {
     s.mu.Lock()
     app, err := s.reserveIncomingApplicationLocked(32)
     if err != nil { s.mu.Unlock(); t.Fatal(err) }
-    completion := s.reserveCompletionLocked(32)
+    completion := s.reserveCompletionLocked(&pendingRequest{}, 32)
     if completion == nil { s.mu.Unlock(); t.Fatal("completion reservation rejected") }
     app.qa005BodyBytes = 23
     completion.qa005BodyBytes = 19
@@ -1454,14 +1606,14 @@ func TestQA005OwnedOverlayM1RealWorkerQueueLifecycle(t *testing.T) {
     defer func() {
         select { case <-release: default: close(release) }
     }()
-    if !pool.enqueue(callbackTask{session:s,run:func(){close(started); <-release}}) {
+    if !pool.enqueue(callbackTask{session:s,fn:func(){close(started); <-release}}) {
         t.Fatal("worker initial enqueue rejected")
     }
     select {
     case <-started:
     case <-time.After(3*time.Second): t.Fatal("worker failed to start callback")
     }
-    if !pool.enqueue(callbackTask{session:s,run:func(){close(done)}}) {
+    if !pool.enqueue(callbackTask{session:s,fn:func(){close(done)}}) {
         t.Fatal("worker queued callback rejected")
     }
     slots, queueBytes, live, lanes, valid := qa005M1WorkerQueueSample(env)
@@ -1750,6 +1902,8 @@ def patch_server_lifecycle(content):
 def patch_benchmark(content):
     patched = charge.patch_benchmark(content)
     patched = replace_once(
+        patched, '\t"fmt"\n', '\t"fmt"\n\t"io"\n', "test-only io for batched writer peer")
+    patched = replace_once(
         patched, '\t"sync/atomic"\n', '\t"sync/atomic"\n\t"unsafe"\n',
         "test-only static pendingRequest struct footprint")
     patched = replace_once(
@@ -1885,15 +2039,17 @@ def prepare(source, output):
                                         "M1-worker-queue-struct-and-task-slice-logical-only"],
         "coverage_status": "PARTIAL_INCONCLUSIVE",
         "coverage_exclusions_detail": {
-            "F1": "pre-Queue build observed; allocator overhead/foreign refs excluded",
+            "F1": "pre-Queue build observed; Send*Owned counts the transferred payload backing from admission to Writer release (its Header lives in frame metadata, excluded); allocator overhead/foreign refs excluded",
+            "F6": "per-Session bufio.Reader buffer (16 KiB, Session lifetime) and Writer net.Buffers batch slice are NOT observed",
             "F2": "reserved inbound Request bodies only; unclassified reads excluded",
             "F3": "matched Completion bodies only; ignored and drained frames excluded",
             "F4": "pre-Queue for in-lock Unbind/Enquire; other Control encoding may precede Session registration",
             "F5": "unreserved, nondrained inbound Body backing allocation through read and handler; excludes wire scratch/decoded objects",
-            "M1": "pendingRequest/worker queue logical structs, task slice-capacity slots and Worker static objects; Client generation/current frozen fail-closed for transient reconnect attempts. Map buckets, channel/timer/closures, allocator classes and whole M1 excluded",
+            "M1": "pendingRequest is co-allocated with its outboundFrame in one requestRecord; only the pendingRequest part is counted. pendingRequest/worker queue logical structs, task slice-capacity slots and Worker static objects; Client generation/current frozen fail-closed for transient reconnect attempts. Map buckets, channel/timer/closures, allocator classes and whole M1 excluded",
             "D1": "only neta-created Stack text length observed with per-record Sequence alias dedup; other rendered strings, PanicRecord metadata, raw foreign graphs and runtime overhead excluded",
         },
         "excluded_categories": ["metadata", "callbacks", "panic-raw-graphs",
+                                "session-read-buffer", "writer-batch-slice",
                                 "goroutine-stacks", "runtime-allocator-overhead",
                                 "application-references", "unclassified-heap-objects"],
         "primary_metric": "probe-owned-buffer-peak-B",
@@ -1902,6 +2058,8 @@ def prepare(source, output):
         "snapshot_duration_metric": "probe-owned-max-snapshot-ns",
         "source_tree_mutated": False,
         "tracks_pre_enqueue_allocated_F1": True,
+        "tracks_ownership_transfer_payload_F1": True,
+        "target_runtime": "REV (post-v1.0.0) internals",
         "tracks_prequeue_registered_F4_unbind_enquire": True,
         "invalidates_transient_server_admission_churn": True,
         "tracks_unreserved_inbound_body_lifetime": True,
