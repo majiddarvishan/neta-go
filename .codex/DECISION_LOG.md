@@ -1870,3 +1870,13 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Not authorized:** Level 3 (renaming root Go test files) and any `internal/` package split. No production Go code, public API, wire format, defaults or tags change.
 
 Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in `.codex/TASKS.md`.
+
+## 94. GitHub Actions CI removed; local `make ci` is the pre-merge gate (2026-12-11)
+
+**Owner instruction:** "از github ci هم نمی خوام استفاده کنم" — remove CI completely (owner chose "حذف کامل CI"), and authorized removing the required status checks from `main` branch protection with `gh api`.
+
+**Change:** all ten workflows in `.github/workflows/` are deleted (`go`, `neta-cpp-wire-compat`, `wire-fuzz`, `performance`, `static-analysis`, `phase-q-cor01`, `phase-q-cor02`, `phase-q-cor03-seeds`, `phase-q-mem004-synthetic`, `phase-q-ord-evid`). New local targets: `make wire-compat` (`scripts/ci/wire-compat.sh`: builds the pinned Pinex C++ 1.5.0 golden generator with `g++`, diffs `testdata/neta-cpp-1.5.0/golden.txt`, runs `go test ./internal/wire`) and `make ci` (= `verify` + `smoke` + `wire-compat`). `main` protection keeps the pull-request requirement; the contexts `test` and `Verify Go wire codec against pinned Pinex C++ 1.5.0` are no longer required.
+
+**Merge rule from now on:** run `make ci` on the PR head locally and record SHA and result in the PR and `.codex` before merging.
+
+**Accepted loss:** no clean-machine run, no automatic test on the Go 1.23 minimum toolchain, no scheduled/extended wire fuzzing, no Phase Q workflow checks (ORD-EVID text assertions, MEM-004 synthetic, Q-COR-01/02/03). The scripts remain under `scripts/` and can be run by hand. Historic CI run URLs in `.codex/` and `docs/` remain valid evidence for their dates.

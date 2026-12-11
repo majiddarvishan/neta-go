@@ -49,6 +49,13 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
       to behaviour names and give benchmarks/harnesses a shared `bench_*` prefix. Touches
       Phase Q tooling and workflows. Waiting for an owner decision.
 
+## GitHub CI removal (DECISION_LOG §94, PR: `chore/remove-ci`)
+
+- [x] **CI-REMOVE-01** Delete all 10 workflows; add `make wire-compat` (pinned C++ golden check,
+      needs `g++`) and `make ci` (verify + smoke + wire-compat) as the local pre-merge gate.
+- [ ] **CI-REMOVE-02** Remove the required checks `test` and `Verify Go wire codec…` from `main`
+      branch protection (PR requirement stays).
+
 ## Not recommended
 
 - Splitting the implementation into `internal/...` packages: tightly coupled to Session

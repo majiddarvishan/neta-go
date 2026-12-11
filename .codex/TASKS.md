@@ -147,6 +147,8 @@ This file is the **single canonical implementation task tracker** for `neta-go`.
 - [x] **STRUCT-L2-03 — Move release notes** to `docs/releases/`; links fixed.
 - [ ] **STRUCT-L2-04 — Level 2 verification and PR.** Local: `make check`, `make smoke`, Phase Q Python tests, V20 overlay (27 tests), ORD-EVID assertions, link check PASS. Pending: PR checks and squash merge.
 - [-] **STRUCT-L3-01 — Rename root Go test files** (optional; not authorized).
+- [x] **CI-REMOVE-01 — Delete all GitHub Actions workflows** (DECISION_LOG §94); add local `make wire-compat` and `make ci`; update CLAUDE/workflow rules, STATUS, SUPPORT. Evidence: local `make ci` PASS (see HANDOFF).
+- [ ] **CI-REMOVE-02 — Remove required status checks from `main` protection** via `gh api` (keep PR requirement); verify with `gh api .../branches/main/protection`.
 
 ### Architecture / Performance / Usability review backlog — 2026-12-10 (PROPOSED, NOT AUTHORIZED)
 
