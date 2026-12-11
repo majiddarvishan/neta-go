@@ -6,7 +6,7 @@ import (
 	"log"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/v2"
+	"github.com/majiddarvishan/neta-go"
 )
 
 // Example_quickStart is the README quick start; it is compiled and run by

@@ -3,7 +3,7 @@
 Import path:
 
 ```go
-import neta "github.com/majiddarvishan/neta-go/v2"
+import neta "github.com/majiddarvishan/neta-go"
 ```
 
 The public API is intentionally contained in the root package `neta`. Wire codecs, transport loops, worker schedulers and resource ledgers are private implementation details.

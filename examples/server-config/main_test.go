@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	neta "github.com/majiddarvishan/neta-go/v2"
+	neta "github.com/majiddarvishan/neta-go"
 )
 
 func TestServerConfigOverrideAndRejectUnknown(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/v2/internal/wire"
+	"github.com/majiddarvishan/neta-go/internal/wire"
 )
 
 // An attacker can send only the Header of a Bind whose declared Body is

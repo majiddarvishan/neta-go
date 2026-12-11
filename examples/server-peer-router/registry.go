@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"sort"
 
-	neta "github.com/majiddarvishan/neta-go/v2"
+	neta "github.com/majiddarvishan/neta-go"
 )
 
 // peerRegistry maps configured peers and routes to Bind SystemIDs. Liveness is

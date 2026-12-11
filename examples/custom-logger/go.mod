@@ -4,7 +4,7 @@ go 1.23
 
 require (
 	github.com/majiddarvishan/fluxlog v0.3.2
-	github.com/majiddarvishan/neta-go/v2 v2.0.0
+	github.com/majiddarvishan/neta-go v1.1.0
 	github.com/rs/zerolog v1.35.1
 )
 
@@ -15,4 +15,4 @@ require (
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 )
 
-replace github.com/majiddarvishan/neta-go/v2 => ../..
+replace github.com/majiddarvishan/neta-go => ../..

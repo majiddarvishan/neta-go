@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/v2/internal/wire"
+	"github.com/majiddarvishan/neta-go/internal/wire"
 )
 
 func readQCOR02Frame(conn net.Conn) (wire.Frame, error) {

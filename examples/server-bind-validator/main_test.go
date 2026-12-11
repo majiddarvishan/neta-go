@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	neta "github.com/majiddarvishan/neta-go/v2"
+	neta "github.com/majiddarvishan/neta-go"
 )
 
 func TestAllowlistValidation(t *testing.T) {

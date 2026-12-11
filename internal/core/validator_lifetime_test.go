@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/v2/internal/wire"
+	"github.com/majiddarvishan/neta-go/internal/wire"
 )
 
 // An expired handshake frees the socket slot, but must not free the slot

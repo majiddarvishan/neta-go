@@ -1,3 +1,3 @@
-module github.com/majiddarvishan/neta-go/v2
+module github.com/majiddarvishan/neta-go
 
 go 1.23

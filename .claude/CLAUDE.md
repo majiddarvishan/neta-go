@@ -1,6 +1,6 @@
 # neta-go — Claude Code project instructions
 
-`neta-go` is a Go library (module `github.com/majiddarvishan/neta-go/v2` on branch `feature/v2-server-api`; `main`/v1.1.0 is still `github.com/majiddarvishan/neta-go`; root package `neta`) for
+`neta-go` is a Go library (module `github.com/majiddarvishan/neta-go`, root package `neta`) for
 bounded, callback-oriented TCP messaging: Client / Server / Session with a Bind handshake,
 Request/Response correlation, one-way messages, bounded queues and owner-scoped callback worker
 pools. It is a wire-compatible Go port of the C++ **Pinex / neta-cpp 1.5.0** library.

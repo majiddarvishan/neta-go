@@ -2,10 +2,11 @@
 
 Notable neta-go changes are recorded here.
 
-## Unreleased — v2.0.0 (breaking: Session removed from the Server API)
+## Unreleased (breaking: Session removed from the Server API)
 
-Module path is now `github.com/majiddarvishan/neta-go/v2`. The wire format, defaults and the
-Client API are unchanged. Owner decision: DECISION_LOG §96.
+The library has no external users yet, so this changes the Server API in place: no `/v2` module
+path, no compatibility layer. The wire format, defaults and the Client API are unchanged. Owner
+decisions: DECISION_LOG §96, §97.
 
 ### Breaking changes (Server only)
 - Server handlers receive the Bind SystemID instead of `*Session`:

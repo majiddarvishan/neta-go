@@ -18,16 +18,14 @@ It provides Client, Server and Session APIs without requiring applications to ma
 ## Install
 
 ```bash
-go get github.com/majiddarvishan/neta-go/v2
+go get github.com/majiddarvishan/neta-go
 ```
 
 ```go
-import neta "github.com/majiddarvishan/neta-go/v2"
+import neta "github.com/majiddarvishan/neta-go"
 ```
 
-Requires Go **1.23+**; no third-party dependencies. The `v2` module (unreleased; see
-[CHANGELOG](CHANGELOG.md)) removes `Session` from the Server API: a Server addresses each connection by its
-Bind SystemID. The wire format is unchanged. `v1.1.0` is the latest tagged release; full Phase Q performance and retained-memory qualification is still
+Requires Go **1.23+**; no third-party dependencies. `v1.1.0` is the latest tagged release; full Phase Q performance and retained-memory qualification is still
 pending and no throughput/latency/memory SLA is claimed ([release notes](docs/releases/RELEASE_V1.1.0_NOTES.md)).
 
 ## Quick start
@@ -68,12 +66,6 @@ the synchronous `Request`:
 - `WithClientDialer` / `WithServerListener` — TLS or other transports.
 
 Most applications need only a handful of options; see [which options do I need?](docs/CONFIGURATION.md#which-options-do-i-need).
-
-> Upgrading from v1: change the import to `/v2`; Server handlers now receive the SystemID
-> (`func(systemID string)`, `func(systemID string, req Request)`,
-> `func(systemID string, cause error, diagnostics SessionDiagnostics)`); reply with
-> `server.SendResponse(req, payload, status)`; replace `server.Session`/`Sessions` with
-> `Connection`/`Connections` and the systemID send methods. The Client API is unchanged.
 
 Runnable programs:
 

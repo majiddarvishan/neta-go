@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/v2/internal/wire"
+	"github.com/majiddarvishan/neta-go/internal/wire"
 )
 
 func waitQA007OwnerOnCloseReleased(t *testing.T, ledger *ownerResourceLedger) {

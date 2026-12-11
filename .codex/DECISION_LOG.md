@@ -1907,3 +1907,13 @@ Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in
 
 **Not done / not authorized:** no `v2.0.0` tag; VERSION stays `v1.1.0` until a release is authorized.
 
+## 97. No backward-compatibility layer while the library has no users (2026-12-11)
+
+**Owner instruction:** "من هنوز از این کتابخانه جایی استفاده نکردم. پس لازم نیست نگران باشم و پیچیدگی به کد اضافه کنم برای backward compatibility".
+
+**Change:** supersedes the `/v2` part of §96. The module path stays `github.com/majiddarvishan/neta-go`; the Server API change of §96 is made in place. The README migration note and the `/v2` install instructions are removed; CHANGELOG lists the breaking change under Unreleased. No compatibility shim exists in the code (checked: no deprecated aliases or adapters; the V1 wire protocol is interoperability with Pinex C++, not backward compatibility, and stays).
+
+**Consequence for releases:** Go requires a `/vN` module path for tags `v2.0.0` and above, so without `/v2` the next release tag must be a `v1.x` (for example `v1.2.0`), even though it breaks the v1.1.0 Server API. The version number is chosen when a release is authorized; no tag now.
+
+**Rule going forward:** until the owner announces external users, API changes are made directly, without deprecation periods or compatibility adapters.
+

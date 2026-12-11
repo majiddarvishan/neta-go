@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/majiddarvishan/fluxlog"
-	"github.com/majiddarvishan/neta-go/v2"
+	"github.com/majiddarvishan/neta-go"
 	"github.com/rs/zerolog"
 )
 

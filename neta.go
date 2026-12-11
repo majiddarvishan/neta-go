@@ -29,7 +29,7 @@ package neta
 //go:generate go run ./internal/facadegen/cmd/facadegen
 
 import (
-	"github.com/majiddarvishan/neta-go/v2/internal/core"
+	"github.com/majiddarvishan/neta-go/internal/core"
 	"net"
 	"time"
 )

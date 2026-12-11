@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/v2/internal/wire"
+	"github.com/majiddarvishan/neta-go/internal/wire"
 )
 
 // BenchmarkPendingDeadlineDetection uses the real controlLoop terminal-settlement
