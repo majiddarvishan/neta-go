@@ -8,7 +8,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/internal/wire"
+	"github.com/majiddarvishan/neta-go/v2/internal/wire"
 )
 
 // ProtocolVersion returns the Session's selected wire version.

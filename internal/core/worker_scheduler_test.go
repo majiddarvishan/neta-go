@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/internal/wire"
+	"github.com/majiddarvishan/neta-go/v2/internal/wire"
 )
 
 func workerTestOwnerConfig(application, completion, onClose uint32, grace time.Duration) ownerConfig {

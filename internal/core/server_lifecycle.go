@@ -102,9 +102,8 @@ func (s *Server) AcceptErr() error {
 	return s.acceptErr
 }
 
-// Session returns the Bound Session whose peer presented systemID, if any.
-// Use it to route Server-originated Requests without keeping a registry.
-func (s *Server) Session(systemID string) (*Session, bool) {
+// boundSession returns the Bound Session whose peer presented systemID, if any.
+func (s *Server) boundSession(systemID string) (*Session, bool) {
 	if s == nil {
 		return nil, false
 	}
@@ -117,9 +116,9 @@ func (s *Server) Session(systemID string) (*Session, bool) {
 	return session, true
 }
 
-// Sessions returns a snapshot of the currently Bound Sessions in no
+// boundSessions returns a snapshot of the currently Bound Sessions in no
 // particular order. A Session may close at any time after the snapshot.
-func (s *Server) Sessions() []*Session {
+func (s *Server) boundSessions() []*Session {
 	if s == nil {
 		return nil
 	}

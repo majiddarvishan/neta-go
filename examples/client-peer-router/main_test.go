@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	neta "github.com/majiddarvishan/neta-go"
+	neta "github.com/majiddarvishan/neta-go/v2"
 )
 
 func TestPeerClientFlags(t *testing.T) {
@@ -25,12 +25,13 @@ func TestPeerClientFlags(t *testing.T) {
 }
 
 func TestPeerClientHandlesServerOriginatedRequest(t *testing.T) {
-	bound := make(chan *neta.Session, 1)
+	bound := make(chan string, 1)
+	var server *neta.Server // handlers run only after Start
 	server, err := neta.NewServer(
 		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithServerOnBoundHandler(func(s *neta.Session) { bound <- s }),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, req neta.Request) {
-			_ = s.SendResponse(req.Sequence, []byte("echo:"+string(req.Payload)), 0)
+		neta.WithServerOnBoundHandler(func(systemID string) { bound <- systemID }),
+		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
+			_ = server.SendResponse(req, []byte("echo:"+string(req.Payload)), 0)
 		}),
 	)
 	if err != nil {
@@ -53,9 +54,9 @@ func TestPeerClientHandlesServerOriginatedRequest(t *testing.T) {
 			"-system-id", "worker-a", "-window", "2s",
 		})
 	}()
-	var session *neta.Session
+	var systemID string
 	select {
-	case session = <-bound:
+	case systemID = <-bound:
 	case <-ctx.Done():
 		t.Fatal("client never became Bound")
 	}
@@ -63,7 +64,7 @@ func TestPeerClientHandlesServerOriginatedRequest(t *testing.T) {
 		response neta.Response
 		err      error
 	}, 1)
-	seq, err := session.SendRequest([]byte("from-server"), func(resp neta.Response, e error) {
+	seq, err := server.SendRequest(systemID, []byte("from-server"), func(resp neta.Response, e error) {
 		responseCh <- struct {
 			response neta.Response
 			err      error

@@ -45,6 +45,12 @@ type Request struct {
 	Sequence uint32
 	// Payload is an owned snapshot and may be retained after the handler returns.
 	Payload []byte
+
+	// origin is the exact connection that delivered this Request to a Server
+	// request handler. Server.SendResponse answers on that connection only, so
+	// a late Response can never reach a reconnected connection that reuses the
+	// same system ID and sequence.
+	origin *Session
 }
 
 // Response is the matching response delivered to a Request Completion handler.

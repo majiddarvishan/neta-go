@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/internal/wire"
+	"github.com/majiddarvishan/neta-go/v2/internal/wire"
 )
 
 func waitQA007OwnerOnCloseReleased(t *testing.T, ledger *ownerResourceLedger) {
@@ -24,7 +24,7 @@ func TestQA007BindValidatorPanicClosesOnlyOffenderAndReleasesCredit(t *testing.T
 	closed := make(chan *Session, 4)
 	server := newLifecycleTestServer(t,
 		WithServerOnCloseEventCredits(1),
-		WithServerOnCloseHandler(func(session *Session, _ error) {
+		withServerSessionOnClose(func(session *Session, _ error) {
 			closed <- session
 		}),
 		WithBindValidator(func(info BindInfo) error {

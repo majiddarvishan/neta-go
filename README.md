@@ -18,20 +18,26 @@ It provides Client, Server and Session APIs without requiring applications to ma
 ## Install
 
 ```bash
-go get github.com/majiddarvishan/neta-go@v1.1.0
+go get github.com/majiddarvishan/neta-go/v2
 ```
 
-Requires Go **1.23+**; no third-party dependencies. `v1.1.0` is the current release (additive API
-over `v1.0.0`, same wire format); full Phase Q performance and retained-memory qualification is still
+```go
+import neta "github.com/majiddarvishan/neta-go/v2"
+```
+
+Requires Go **1.23+**; no third-party dependencies. The `v2` module (unreleased; see
+[CHANGELOG](CHANGELOG.md)) removes `Session` from the Server API: a Server addresses each connection by its
+Bind SystemID. The wire format is unchanged. `v1.1.0` is the latest tagged release; full Phase Q performance and retained-memory qualification is still
 pending and no throughput/latency/memory SLA is claimed ([release notes](docs/releases/RELEASE_V1.1.0_NOTES.md)).
 
 ## Quick start
 
 ```go
-server, _ := neta.NewServer(
+var server *neta.Server
+server, _ = neta.NewServer(
 	neta.WithServerListenAddress("127.0.0.1:2775"),
-	neta.WithServerOnRequestHandler(func(s *neta.Session, req neta.Request) {
-		_ = s.SendResponse(req.Sequence, append([]byte("echo: "), req.Payload...), neta.StatusOK)
+	neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
+		_ = server.SendResponse(req, append([]byte("echo: "), req.Payload...), neta.StatusOK)
 	}),
 )
 _ = server.Start()
@@ -54,15 +60,20 @@ the synchronous `Request`:
 
 - `client.SendRequest(payload, completion)` — asynchronous Request with a Completion callback.
 - `client.SendNoWait(payload)` — one-way message; `SendRequestOwned` / `SendNoWaitOwned` skip the payload copy.
-- `server.Session(systemID)` / `server.Sessions()` — find connected peers.
+- `server.SendRequest(systemID, payload, completion)`, `server.SendNoWait(systemID, payload)`,
+  `server.Request(ctx, systemID, payload)` — send to one connection by its Bind SystemID.
+- `server.Connections()` / `server.Connection(systemID)` — read-only info about connected peers;
+  `server.CloseConnection(systemID)` / `server.UnbindConnection(ctx, systemID)` — end one connection.
 - `Stats()`, `WithClientLogger` / `WithServerLogger` (any `neta.Logger`: `*slog.Logger` or your own adapter), `WaitCallbacks(ctx)` — observability and shutdown.
 - `WithClientDialer` / `WithServerListener` — TLS or other transports.
 
 Most applications need only a handful of options; see [which options do I need?](docs/CONFIGURATION.md#which-options-do-i-need).
 
-> `Request`, the Client send methods, Session lookup, `Stats`, loggers, grouped worker options,
-> pluggable transports and `WaitCallbacks` require `v1.1.0`; with `v1.0.x` use
-> `Session.SendRequest` via `client.CurrentSession()`.
+> Upgrading from v1: change the import to `/v2`; Server handlers now receive the SystemID
+> (`func(systemID string)`, `func(systemID string, req Request)`,
+> `func(systemID string, cause error, diagnostics SessionDiagnostics)`); reply with
+> `server.SendResponse(req, payload, status)`; replace `server.Session`/`Sessions` with
+> `Connection`/`Connections` and the systemID send methods. The Client API is unchanged.
 
 Runnable programs:
 

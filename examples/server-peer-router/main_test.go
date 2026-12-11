@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	neta "github.com/majiddarvishan/neta-go"
+	neta "github.com/majiddarvishan/neta-go/v2"
 )
 
 func TestConfigDefaultJSONCLIAndValidation(t *testing.T) {
@@ -91,17 +91,17 @@ func connectTestPeer(t *testing.T, addr, bindID string) *neta.Client {
 	return client
 }
 
-func waitPeerOnline(t *testing.T, registry *peerRegistry, route string) *neta.Session {
+func waitPeerOnline(t *testing.T, registry *peerRegistry, route string) string {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if _, session, err := registry.lookup(route); err == nil {
-			return session
+		if _, systemID, err := registry.lookup(route); err == nil {
+			return systemID
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("route %q did not get a Bound peer Session", route)
-	return nil
+	t.Fatalf("route %q did not get a Bound peer connection", route)
+	return ""
 }
 
 func TestTwoPeersBoundAndRoutedWithoutFallback(t *testing.T) {
@@ -128,7 +128,7 @@ func TestTwoPeersBoundAndRoutedWithoutFallback(t *testing.T) {
 	east := waitPeerOnline(t, registry, "east")
 	west := waitPeerOnline(t, registry, "west")
 	if east == west {
-		t.Fatal("two peer routes selected the same Session")
+		t.Fatal("two peer routes selected the same connection")
 	}
 	if _, _, err := registry.lookup("missing"); !errors.Is(err, errUnknownRoute) {
 		t.Fatalf("missing route: got %v", err)

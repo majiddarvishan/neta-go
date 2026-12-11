@@ -13,7 +13,7 @@ import (
 	"os/signal"
 	"time"
 
-	neta "github.com/majiddarvishan/neta-go"
+	neta "github.com/majiddarvishan/neta-go/v2"
 )
 
 type completionResult struct {

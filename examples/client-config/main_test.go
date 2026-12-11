@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	neta "github.com/majiddarvishan/neta-go"
+	neta "github.com/majiddarvishan/neta-go/v2"
 )
 
 func TestClientConfigPrecedenceAndStrictJSON(t *testing.T) {

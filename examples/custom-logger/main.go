@@ -28,7 +28,7 @@ import (
 	"time"
 
 	"github.com/majiddarvishan/fluxlog"
-	"github.com/majiddarvishan/neta-go"
+	"github.com/majiddarvishan/neta-go/v2"
 )
 
 func main() {
@@ -56,10 +56,11 @@ func run() error {
 		clientOptions = append(clientOptions, neta.WithClientLogger(logger))
 	}
 
-	server, err := neta.NewServer(append([]neta.ServerOption{
+	var server *neta.Server // handlers run only after Start
+	server, err = neta.NewServer(append([]neta.ServerOption{
 		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, req neta.Request) {
-			_ = s.SendResponse(req.Sequence, append([]byte("echo: "), req.Payload...), neta.StatusOK)
+		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
+			_ = server.SendResponse(req, append([]byte("echo: "), req.Payload...), neta.StatusOK)
 		}),
 	}, serverOptions...)...)
 	if err != nil {

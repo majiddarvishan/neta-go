@@ -6,16 +6,17 @@ import (
 	"log"
 	"time"
 
-	"github.com/majiddarvishan/neta-go"
+	"github.com/majiddarvishan/neta-go/v2"
 )
 
 // Example_quickStart is the README quick start; it is compiled and run by
 // go test so the snippet cannot drift from the API.
 func Example_quickStart() {
+	var server *neta.Server // handlers run only after Start
 	server, err := neta.NewServer(
 		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, req neta.Request) {
-			_ = s.SendResponse(req.Sequence, append([]byte("echo: "), req.Payload...), neta.StatusOK)
+		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
+			_ = server.SendResponse(req, append([]byte("echo: "), req.Payload...), neta.StatusOK)
 		}),
 	)
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/internal/wire"
+	"github.com/majiddarvishan/neta-go/v2/internal/wire"
 )
 
 type benchmarkEnv struct {
@@ -100,7 +100,7 @@ func newBenchmarkEnv(b testing.TB, sessionCount int, applicationConcurrency, com
 		WithServerApplicationWorkerIdleGrace(10 * time.Millisecond),
 		WithServerCompletionWorkerIdleGrace(10 * time.Millisecond),
 		WithServerOnCloseWorkerIdleGrace(10 * time.Millisecond),
-		WithServerOnRequestHandler(func(session *Session, request Request) {
+		withServerSessionOnRequest(func(session *Session, request Request) {
 			if respond {
 				if err := session.SendResponse(request.Sequence, request.Payload, 0); err != nil {
 					env.recordError(err)

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	neta "github.com/majiddarvishan/neta-go"
+	neta "github.com/majiddarvishan/neta-go/v2"
 )
 
 func TestServerV1RejectsPositionalArgs(t *testing.T) {

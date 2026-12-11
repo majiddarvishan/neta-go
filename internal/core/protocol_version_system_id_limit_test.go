@@ -60,7 +60,7 @@ func TestV2SystemIDTwentyBytesRoundTripOverTCP(t *testing.T) {
 	bound := make(chan string, 1)
 	server, err := NewServer(
 		WithServerListenAddress("127.0.0.1:0"),
-		WithServerOnBoundHandler(func(session *Session) {
+		withServerSessionOnBound(func(session *Session) {
 			if session.ProtocolVersion() == ProtocolVersionV2 {
 				bound <- session.SystemID()
 			}

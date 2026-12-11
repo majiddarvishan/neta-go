@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	neta "github.com/majiddarvishan/neta-go"
+	neta "github.com/majiddarvishan/neta-go/v2"
 )
 
 func main() {
@@ -43,6 +43,7 @@ func run(args []string) error {
 		return fmt.Errorf("capacity flags out of demonstration bounds")
 	}
 	var boundCount, requestCount, closeCount atomic.Uint64
+	var server *neta.Server // handlers run only after Start
 	server, err := neta.NewServer(
 		neta.WithServerListenAddress(*addr),
 		neta.WithServerMaxBoundSessions(uint32(*maxBound)),
@@ -54,24 +55,24 @@ func run(args []string) error {
 			neta.WithApplicationCallbackConcurrency(uint32(*appConcurrency)),
 			neta.WithMaxIncomingApplicationFrames(32),
 		),
-		neta.WithServerOnBoundHandler(func(s *neta.Session) {
+		neta.WithServerOnBoundHandler(func(systemID string) {
 			boundCount.Add(1)
-			log.Printf("bound: system_id=%q active total=%d", s.SystemID(), boundCount.Load())
+			log.Printf("bound: system_id=%q active total=%d", systemID, boundCount.Load())
 		}),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, r neta.Request) {
+		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
 			requestCount.Add(1)
 			if bytes.HasPrefix(r.Payload, []byte("event:")) {
 				log.Printf("one-way event sequence=%d", r.Sequence)
 				return
 			}
 			response := append([]byte("echo: "), r.Payload...)
-			if err := s.SendResponse(r.Sequence, response, 0); err != nil {
+			if err := server.SendResponse(r, response, 0); err != nil {
 				log.Printf("SendResponse sequence=%d: %v", r.Sequence, err)
 			}
 		}),
-		neta.WithServerOnCloseHandler(func(s *neta.Session, cause error) {
+		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
 			closeCount.Add(1)
-			log.Printf("closed: system_id=%q cause=%v", s.SystemID(), cause)
+			log.Printf("closed: system_id=%q cause=%v", systemID, cause)
 		}),
 	)
 	if err != nil {

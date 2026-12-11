@@ -2,6 +2,27 @@
 
 Notable neta-go changes are recorded here.
 
+## Unreleased — v2.0.0 (breaking: Session removed from the Server API)
+
+Module path is now `github.com/majiddarvishan/neta-go/v2`. The wire format, defaults and the
+Client API are unchanged. Owner decision: DECISION_LOG §96.
+
+### Breaking changes (Server only)
+- Server handlers receive the Bind SystemID instead of `*Session`:
+  `WithServerOnBoundHandler(func(systemID string))`,
+  `WithServerOnRequestHandler(func(systemID string, req Request))`,
+  `WithServerOnCloseHandler(func(systemID string, cause error, diagnostics SessionDiagnostics))`.
+- `Server.Session(systemID)` and `Server.Sessions()` are removed; use `Connection` / `Connections`.
+- Reply to an inbound Request with `server.SendResponse(req, payload, status)`.
+
+### Added
+- `Server.SendRequest`, `SendRequestOwned`, `SendNoWait`, `SendNoWaitOwned`, `Request(ctx, …)` by SystemID.
+- `Server.SendResponse(req, …)`: always answers on the connection that delivered `req`, never on a
+  newer connection that reconnected with the same SystemID.
+- `Server.Connection`, `Connections` (`ConnectionInfo` snapshot), `ConnectionDiagnostics`,
+  `CloseConnection`, `UnbindConnection`.
+- Errors `ErrUnknownConnection`, `ErrForeignRequest`.
+
 ## v1.1.0 — 2026-12-11
 
 REV improvement backlog (owner decisions §87–§92). Additive API only; wire format and defaults unchanged.

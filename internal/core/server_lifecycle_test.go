@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/internal/wire"
+	"github.com/majiddarvishan/neta-go/v2/internal/wire"
 )
 
 func newLifecycleTestServer(t *testing.T, options ...ServerOption) *Server {
@@ -105,7 +105,7 @@ func receiveBoundSession(t *testing.T, bound <-chan *Session) *Session {
 
 func TestServerStartBindAndGracefulStop(t *testing.T) {
 	bound := make(chan *Session, 1)
-	server := newLifecycleTestServer(t, WithServerOnBoundHandler(func(session *Session) {
+	server := newLifecycleTestServer(t, withServerSessionOnBound(func(session *Session) {
 		bound <- session
 	}))
 
@@ -148,7 +148,7 @@ func TestServerStartBindAndGracefulStop(t *testing.T) {
 
 func TestServerRejectsDuplicateSystemIDWithoutEvictingExistingSession(t *testing.T) {
 	bound := make(chan *Session, 2)
-	server := newLifecycleTestServer(t, WithServerOnBoundHandler(func(session *Session) {
+	server := newLifecycleTestServer(t, withServerSessionOnBound(func(session *Session) {
 		bound <- session
 	}))
 
@@ -185,7 +185,7 @@ func TestServerMaxBoundSessionsRejectsNewIdentity(t *testing.T) {
 	bound := make(chan *Session, 1)
 	server := newLifecycleTestServer(t,
 		WithServerMaxBoundSessions(1),
-		WithServerOnBoundHandler(func(session *Session) { bound <- session }),
+		withServerSessionOnBound(func(session *Session) { bound <- session }),
 	)
 
 	firstConn, firstResponse := bindLifecyclePeer(t, server.Addr().String(), "first")
@@ -262,7 +262,7 @@ func TestServerStopClosesPreBindSessionsAndListener(t *testing.T) {
 
 func TestServerStopContextExpiryForcesBoundSessions(t *testing.T) {
 	bound := make(chan *Session, 1)
-	server := newLifecycleTestServer(t, WithServerOnBoundHandler(func(session *Session) {
+	server := newLifecycleTestServer(t, withServerSessionOnBound(func(session *Session) {
 		bound <- session
 	}))
 	conn, response := bindLifecyclePeer(t, server.Addr().String(), "slow-peer")
@@ -293,7 +293,7 @@ func TestServerStopContextExpiryForcesBoundSessions(t *testing.T) {
 
 func TestServerConcurrentDuplicateBindsHaveSingleWinner(t *testing.T) {
 	bound := make(chan *Session, 2)
-	server := newLifecycleTestServer(t, WithServerOnBoundHandler(func(session *Session) {
+	server := newLifecycleTestServer(t, withServerSessionOnBound(func(session *Session) {
 		bound <- session
 	}))
 
@@ -424,7 +424,7 @@ func TestServerBindValidatorReceivesPeerAndCanRejectWithoutReservingID(t *testin
 			}
 			return nil
 		}),
-		WithServerOnBoundHandler(func(session *Session) { bound <- session }),
+		withServerSessionOnBound(func(session *Session) { bound <- session }),
 	)
 
 	firstConn, firstResponse := bindLifecyclePeer(t, server.Addr().String(), "validated-peer")

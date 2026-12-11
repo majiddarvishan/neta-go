@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/majiddarvishan/neta-go/internal/facadegen"
+	"github.com/majiddarvishan/neta-go/v2/internal/facadegen"
 )
 
 func main() {

@@ -66,7 +66,7 @@ Session.Done, Client.Stop and Server.Stop(ctx) wait for internal transport teard
 
 ## Generic peer router and two-way Requests
 
-See [server-peer-router](server-peer-router/README.md) for a JSON/CLI Server with configurable route keys and a registry of Bound Client Sessions. Pair it with [client-peer-router](client-peer-router/main.go), which uses `WithClientOnRequestHandler` and responds with `SendResponse`; each side can originate Requests independently. These two commands are outside the historical twelve-command Phase-D validation matrix.
+See [server-peer-router](server-peer-router/README.md) for a JSON/CLI Server with configurable route keys and a registry of Bound peers addressed by SystemID. Pair it with [client-peer-router](client-peer-router/main.go), which uses `WithClientOnRequestHandler` and responds with `SendResponse`; each side can originate Requests independently. These two commands are outside the historical twelve-command Phase-D validation matrix.
 
 ## Custom logger (separate module)
 

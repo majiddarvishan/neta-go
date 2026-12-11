@@ -221,7 +221,7 @@ func startTargetNeta(t *testing.T, run *targetRun, sessions int, owned bool, max
 	t.Helper()
 	server, err := NewServer(
 		WithServerListenAddress("127.0.0.1:0"),
-		WithServerOnRequestHandler(func(session *Session, request Request) {
+		withServerSessionOnRequest(func(session *Session, request Request) {
 			run.recordOneWay(request.Payload)
 			if err := session.SendResponse(request.Sequence, request.Payload, StatusOK); err != nil {
 				run.failed.Add(1)

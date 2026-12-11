@@ -18,7 +18,7 @@ func TestSessionSelectsBindVersionFromClient(t *testing.T) {
 			selected := make(chan ProtocolVersion, 1)
 			server, err := NewServer(
 				WithServerListenAddress("127.0.0.1:0"),
-				WithServerOnBoundHandler(func(session *Session) {
+				withServerSessionOnBound(func(session *Session) {
 					selected <- session.ProtocolVersion()
 				}),
 			)

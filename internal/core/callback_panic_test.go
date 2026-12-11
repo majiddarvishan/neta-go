@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/internal/wire"
+	"github.com/majiddarvishan/neta-go/v2/internal/wire"
 )
 
 func qa007Await(t *testing.T, signal <-chan struct{}, name string) {

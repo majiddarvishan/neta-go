@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	neta "github.com/majiddarvishan/neta-go"
+	neta "github.com/majiddarvishan/neta-go/v2"
 )
 
 func buildServer(cfg demoConfig, registry *peerRegistry) (*neta.Server, error) {
@@ -46,27 +46,30 @@ func buildServer(cfg demoConfig, registry *peerRegistry) (*neta.Server, error) {
 			neta.WithMaxIncomingApplicationFrames(cfg.MaxIncomingFrames),
 		),
 		neta.WithBindValidator(registry.validateBind),
-		neta.WithServerOnBoundHandler(func(s *neta.Session) {
-			registry.onBound(s)
-			log.Printf("peer Bound: bind_id=%q protocol=%d", s.SystemID(), s.ProtocolVersion())
+		neta.WithServerOnBoundHandler(func(systemID string) {
+			log.Printf("peer Bound: bind_id=%q", systemID)
 		}),
-		neta.WithServerOnCloseHandler(func(s *neta.Session, cause error) {
-			registry.onClose(s)
-			log.Printf("peer Closed: bind_id=%q cause=%v", s.SystemID(), cause)
+		neta.WithServerOnCloseHandler(func(systemID string, cause error, _ neta.SessionDiagnostics) {
+			log.Printf("peer Closed: bind_id=%q cause=%v", systemID, cause)
 		}),
-		neta.WithServerOnRequestHandler(func(s *neta.Session, r neta.Request) {
+		neta.WithServerOnRequestHandler(func(_ string, r neta.Request) {
 			// An echo keeps the existing example Client usable for a demo.
 			// Real application handlers must use the approved application Protobuf,
 			// durable outcomes, bounded handoff and business correlation IDs.
 			if bytes.HasPrefix(r.Payload, []byte("event:")) {
 				return
 			}
-			if err := s.SendResponse(r.Sequence, append([]byte("echo: "), r.Payload...), 0); err != nil {
+			if err := registry.server.SendResponse(r, append([]byte("echo: "), r.Payload...), 0); err != nil {
 				log.Printf("demo response failed: %v", err)
 			}
 		}),
 	}
-	return neta.NewServer(options...)
+	server, err := neta.NewServer(options...)
+	if err != nil {
+		return nil, err
+	}
+	registry.server = server // before Start: handlers and console run only after Start
+	return server, nil
 }
 
 func consoleCommands(ctx context.Context, registry *peerRegistry) {

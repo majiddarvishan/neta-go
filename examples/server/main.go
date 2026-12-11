@@ -16,7 +16,7 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/majiddarvishan/neta-go"
+	"github.com/majiddarvishan/neta-go/v2"
 )
 
 func main() {
@@ -32,6 +32,8 @@ func run() error {
 	processCtx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
 
+	// Handlers run only after Start, so they may use server; declare it first.
+	var server *neta.Server
 	server, err := neta.NewServer(
 		neta.WithServerListenAddress(*listenAddress),
 		neta.WithBindValidator(func(info neta.BindInfo) error {
@@ -41,10 +43,12 @@ func run() error {
 			log.Printf("Bind request: system_id=%q remote=%v", info.SystemID, info.RemoteAddr)
 			return nil
 		}),
-		neta.WithServerOnBoundHandler(func(session *neta.Session) {
-			log.Printf("session bound: system_id=%q remote=%v", session.SystemID(), session.RemoteAddr())
+		neta.WithServerOnBoundHandler(func(systemID string) {
+			if info, ok := server.Connection(systemID); ok {
+				log.Printf("connection bound: system_id=%q remote=%v", systemID, info.RemoteAddr)
+			}
 		}),
-		neta.WithServerOnRequestHandler(func(session *neta.Session, request neta.Request) {
+		neta.WithServerOnRequestHandler(func(systemID string, request neta.Request) {
 			// The example uses an application-level prefix to distinguish a
 			// one-way event from a Request that expects a Response.
 			if bytes.HasPrefix(request.Payload, []byte("event:")) {
@@ -53,12 +57,12 @@ func run() error {
 			}
 
 			responsePayload := append([]byte("echo: "), request.Payload...)
-			if sendErr := session.SendResponse(request.Sequence, responsePayload, 0); sendErr != nil {
+			if sendErr := server.SendResponse(request, responsePayload, neta.StatusOK); sendErr != nil {
 				log.Printf("SendResponse sequence=%d: %v", request.Sequence, sendErr)
 			}
 		}),
-		neta.WithServerOnCloseHandler(func(session *neta.Session, cause error) {
-			log.Printf("session closed: system_id=%q cause=%v", session.SystemID(), cause)
+		neta.WithServerOnCloseHandler(func(systemID string, cause error, _ neta.SessionDiagnostics) {
+			log.Printf("connection closed: system_id=%q cause=%v", systemID, cause)
 		}),
 		neta.WithServerSessionOptions(
 			neta.WithWriteTimeout(15*time.Second),

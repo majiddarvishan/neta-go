@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/majiddarvishan/neta-go/internal/wire"
+	"github.com/majiddarvishan/neta-go/v2/internal/wire"
 )
 
 func newClientWithBoundTestSession(t *testing.T, session *Session) *Client {

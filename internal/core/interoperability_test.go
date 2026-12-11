@@ -201,7 +201,7 @@ func TestGoServerWithNetaCPPClient(t *testing.T) {
 	requests := make(chan error, 1)
 	server, err := NewServer(
 		WithServerListenAddress("127.0.0.1:0"),
-		WithServerOnRequestHandler(func(session *Session, request Request) {
+		withServerSessionOnRequest(func(session *Session, request Request) {
 			payload := append([]byte("go:"), request.Payload...)
 			requests <- session.SendResponse(request.Sequence, payload, 0)
 		}),

@@ -190,7 +190,7 @@ func Generate(coreDir string) ([]byte, int, error) {
 			ims = append(ims, fmt.Sprintf("\t%s %q", n, p))
 		}
 	}
-	ims = append(ims, "\t\"github.com/majiddarvishan/neta-go/internal/core\"")
+	ims = append(ims, "\t\"github.com/majiddarvishan/neta-go/v2/internal/core\"")
 	sort.Strings(ims)
 	b.WriteString(strings.Join(ims, "\n") + "\n)\n")
 	last := ""
