@@ -1848,3 +1848,13 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Decision:** further performance work is driven by an open-loop target-workload harness (REV-Q06) instead of closed-loop micro-benchmarks and mutex-delay metrics. The server CPU profile already shows syscalls ≈41% and goroutine park/wake ≈21% of CPU versus <5% for locks, so candidate changes must state a predicted effect on syscalls/msg, context switches/msg, allocations/msg or tail latency and are checked with targeted interleaved A/B before a full campaign. **Owner clarification (2026-12-11):** 100k msg/s is the **total** across all Sessions; the 2 ms budget is **one-way p99**; peers are connected by a **10 Gbps** network. The harness runs over loopback, so it measures library + kernel cost; real-network one-way latency adds NIC/switch time (≈1 µs serialization for 1 KB at 10 Gbps plus switch/NIC latency), to be confirmed later with a two-host run.
 
 **Boundaries:** test/script only; no public API, wire, default or tag change; results advisory, no SLA.
+
+## 92. Release v1.1.0 authorized — squash-merge to main and annotated tag (2026-12-11)
+
+**Owner instruction (2026-12-11):** "version, merge and tag". Owner chose **`v1.1.0`** (semver minor for the additive REV API, as anticipated in §87) and a **squash merge** (keeps the 7 MB test binary committed in `abe6437` and removed in `8603368` out of `main` history).
+
+**Scope authorized:** bump `VERSION` to `v1.1.0`, finalize `CHANGELOG.md`, README/STATUS and `docs/RELEASE_V1.1.0_NOTES.md`; open a PR from `feature/rev-improvements-2026-12-10`; squash-merge only after the required checks (`Go`, `Verify Go wire codec against pinned Pinex C++ 1.5.0`) pass; create **one immutable annotated tag `v1.1.0`** on the resulting `main` commit after the post-merge required checks pass, and push it. This is a narrow exception to the standing "never create tags" rule for this one tag only.
+
+**Unchanged:** `v1.0.0`, `v1.0.1`, `v1.0.0-rc.1` are not moved or deleted. No SLA/baseline, Performance Gate stays DISABLED, Phase Q packages stay OPEN.
+
+**Note:** tag `v1.0.1` (annotated, "Phase Q qualification harness update", on `d81608f`, runtime identical to `v1.0.0`) exists on origin but was not recorded in `.codex/`; it is recorded here and in `CHANGELOG.md`.

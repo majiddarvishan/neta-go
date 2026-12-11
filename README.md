@@ -18,13 +18,12 @@ It provides Client, Server and Session APIs without requiring applications to ma
 ## Install
 
 ```bash
-go get github.com/majiddarvishan/neta-go@v1.0.0
+go get github.com/majiddarvishan/neta-go@v1.1.0
 ```
 
-Requires Go **1.23+**; no third-party dependencies. `v1.0.0` is the official release; full Phase Q
-performance and retained-memory qualification is still pending and no throughput/latency/memory
-SLA is claimed ([release notes](docs/RELEASE_V1.0.0_NOTES.md)). Earlier integrations pinned
-`v1.0.0-rc.1`, which has the same runtime and wire code.
+Requires Go **1.23+**; no third-party dependencies. `v1.1.0` is the current release (additive API
+over `v1.0.0`, same wire format); full Phase Q performance and retained-memory qualification is still
+pending and no throughput/latency/memory SLA is claimed ([release notes](docs/RELEASE_V1.1.0_NOTES.md)).
 
 ## Quick start
 
@@ -62,8 +61,8 @@ the synchronous `Request`:
 Most applications need only a handful of options; see [which options do I need?](docs/CONFIGURATION.md#which-options-do-i-need).
 
 > `Request`, the Client send methods, Session lookup, `Stats`, loggers, grouped worker options,
-> pluggable transports and `WaitCallbacks` are new on `main` and not yet in a tagged
-> release; with `v1.0.0` use `Session.SendRequest` via `client.CurrentSession()`.
+> pluggable transports and `WaitCallbacks` require `v1.1.0`; with `v1.0.x` use
+> `Session.SendRequest` via `client.CurrentSession()`.
 
 Runnable programs:
 
@@ -127,6 +126,6 @@ Generated logs and profiles live in ignored `artifacts/` directories.
 
 ## Status and license
 
-`v1.0.0` is the current release; Phase Q qualification is in progress ([status](docs/README.md)).
+`v1.1.0` is the current release; Phase Q qualification is in progress ([status](docs/README.md)).
 
 Licensed under [Apache-2.0](LICENSE), Copyright 2026 Majid Darvishan. Commercial and proprietary use is permitted subject to the license conditions.

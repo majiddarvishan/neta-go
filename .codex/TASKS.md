@@ -131,6 +131,11 @@ This file is the **single canonical implementation task tracker** for `neta-go`.
 
 **Nonnegotiable boundary:** QA004-QA005 Source-V1 anchor `9b7b2318f73d173a99d22489042f84f8ce58b745` unchanged. No new baseline, production edit, heavy qualification, mandatory gate or tag/release approved.
 
+### Release v1.1.0 — owner-authorized 2026-12-11 (DECISION_LOG §92)
+- [x] **REL-110-01 — Version bump:** `VERSION` → `v1.1.0`; CHANGELOG `v1.1.0` (and missing `v1.0.1`) sections; README/STATUS; `docs/RELEASE_V1.1.0_NOTES.md`.
+- [ ] **REL-110-02 — PR and squash merge** of `feature/rev-improvements-2026-12-10` into `main` after required checks pass.
+- [ ] **REL-110-03 — Annotated tag `v1.1.0`** on the squash-merge commit after post-merge required checks pass; verify tag object and commit.
+
 ### Architecture / Performance / Usability review backlog — 2026-12-10 (PROPOSED, NOT AUTHORIZED)
 
 Source: [architecture/performance/usability review](NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md) of `main` `d81608f` (runtime code identical to `v1.0.0`). Owner goal: **ease of use + high performance**. These are proposals only: each task needs explicit owner authorization before implementation; tasks marked **[OD]** also supersede or extend an existing owner decision. They are a separate improvement backlog and are **not** counted in the 17 normalized Phase Q packages. Wire format must not change; Public API changes must be additive (target `v1.1.0`). Every performance task records before/after advisory `benchstat` evidence (no SLA/baseline claim).

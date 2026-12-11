@@ -2,10 +2,11 @@
 
 Notable neta-go changes are recorded here.
 
-## Unreleased
+## v1.1.0 — 2026-12-11
 
-REV improvement backlog (owner decision §87). Additive API only; wire format and defaults unchanged.
-Benchmark figures below are local advisory measurements (WSL2, 4 vCPU), not an SLA or baseline.
+REV improvement backlog (owner decisions §87–§92). Additive API only; wire format and defaults unchanged.
+Benchmark figures are advisory measurements, not an SLA or baseline. Release notes:
+[docs/RELEASE_V1.1.0_NOTES.md](docs/RELEASE_V1.1.0_NOTES.md).
 
 ### Added
 - `Session.Request(ctx, payload)` and `Client.Request` — synchronous Request/Response.
@@ -29,9 +30,22 @@ Benchmark figures below are local advisory measurements (WSL2, 4 vCPU), not an S
 - Fewer lock acquisitions: combined ledger transactions and a lock-free `Session.State()`.
 - Accept loop: capped exponential backoff for resource errors instead of the deprecated `Temporary()`.
 - Internal: Session state grouped into sub-structs; QA-007 test files renamed by behavior.
+- `controlLoop` takes `dispatchMu` only for expired deadlines; Completion/OnClose worker starts no
+  longer take `dispatchMu` (REV-P09).
+
+### Fixed
+- Server "session closed" log record could be emitted after `Server.Stop` returned.
+
+### Tests and tooling
+- Open-loop target-workload latency harness `TestTargetWorkload` and `scripts/target_workload.sh`
+  (REV-Q06); server campaign script `scripts/rev_server_campaign.sh`; Phase Q overlay ported (V20).
 
 ### Documentation
 - Shorter README with a tested quick start; option tiers; TLS guide; Observability section; `STATUS.md`.
+
+## v1.0.1 — 2026-11-22 (Phase Q qualification harness update)
+
+Phase Q software-only harnesses and documentation; runtime and wire code identical to `v1.0.0`.
 
 ## v1.0.0 — 2026-11-20 (official release; qualification ongoing)
 

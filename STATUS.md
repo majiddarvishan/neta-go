@@ -1,12 +1,12 @@
 # neta-go status
 
-_Last updated: 2026-12-10. This is the single short status page; details live in `.codex/`._
+_Last updated: 2026-12-11. This is the single short status page; details live in `.codex/`._
 
 | Area | State |
 |---|---|
-| Release | `v1.0.0` (official, immutable tag). Next minor release not yet authorized. |
+| Release | `v1.1.0` (owner-authorized 2026-12-11, DECISION_LOG §92); earlier immutable tags `v1.0.0`, `v1.0.1`, `v1.0.0-rc.1`. |
 | Qualification (Phase Q) | In progress. Performance Gate DISABLED; no numeric SLA or baseline approved. |
-| Unreleased work | REV improvement backlog (performance, usability, security, quality) on branch `feature/rev-improvements-2026-12-10`, pending PR review. Phase Q owned-buffer overlay ported to this runtime (V20, REV-Q05; diagnostic only). |
+| Recent work | REV improvement backlog released in `v1.1.0`. Owner target workload (100k msg/s, 1 KiB, ≤100 Sessions) measured on loopback: one-way p99 193–430 µs vs a 2 ms budget (advisory, REV-Q06). |
 | Wire format | Unchanged; compatible with Pinex / neta-cpp 1.5.0 (V1 and V2, V2 default). |
 | Required CI | `Go`, `Verify Go wire codec against pinned Pinex C++ 1.5.0`. Advisory: `Static analysis`. |
 
