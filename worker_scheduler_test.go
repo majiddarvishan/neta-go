@@ -856,10 +856,9 @@ func TestBlockedOnCloseDoesNotBlockApplicationOrCompletion(t *testing.T) {
 	waitDone(t, other)
 }
 
-// TestWorkerCompletionRoundRobinWithInlineClaim repeats the round-robin start
-// order check on the Completion pool, whose tasks are claimed inside the
-// pool critical section that also finishes the previous callback (REV-P10).
-func TestWorkerCompletionRoundRobinWithInlineClaim(t *testing.T) {
+// TestWorkerCompletionRoundRobin repeats the round-robin start order check
+// on the Completion pool.
+func TestWorkerCompletionRoundRobin(t *testing.T) {
 	dispatcher := newOwnerCallbackDispatcher(workerTestOwnerConfig(1, 1, 1, 20*time.Millisecond))
 	first := newWorkerTestSession(dispatcher, 1, 2, nil, nil)
 	second := newWorkerTestSession(dispatcher, 1, 1, nil, nil)

@@ -902,17 +902,8 @@ func (s *Session) enqueueApplicationLocked(item *outboundFrame) error {
 		return ErrProtocol
 	}
 	s.appQueue = append(s.appQueue, item)
-	// The caller wakes the Writer with wakeWriter after releasing mu, so the
-	// Writer does not wake up only to block on the lock this caller still
-	// holds (REV-P15). No wakeup is lost: the Writer re-checks its queues
-	// under mu before cond.Wait registers it.
-	return nil
-}
-
-// wakeWriter signals the Writer after an Application frame was queued. It
-// must be called without holding mu; sync.Cond allows that.
-func (s *Session) wakeWriter() {
 	s.cond.Signal()
+	return nil
 }
 
 func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
@@ -963,10 +954,7 @@ func (s *Session) finishAdmissionLocked() {
 		return
 	}
 	s.admissionCount--
-	// Only finishClose waits for admissionCount, and only after Closing.
-	if s.admissionCount == 0 && s.isClosingLocked() {
-		s.cond.Broadcast()
-	}
+	s.cond.Broadcast()
 }
 
 func (s *Session) removeQueuedControlSequenceLocked(sequence uint32) bool {

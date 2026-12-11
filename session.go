@@ -168,7 +168,6 @@ func (s *Session) sendRequest(payload []byte, completion CompletionHandler, owne
 	earliest := s.addPendingLocked(sequence, pending)
 	s.finishAdmissionLocked()
 	s.mu.Unlock()
-	s.wakeWriter()
 
 	// The control timer already covers any earlier deadline; wake it only
 	// when this Request became the earliest one (REV-P03).
@@ -224,7 +223,6 @@ func (s *Session) sendNoWait(payload []byte, owned bool) (uint32, error) {
 	}
 	s.finishAdmissionLocked()
 	s.mu.Unlock()
-	s.wakeWriter()
 	return sequence, nil
 }
 
@@ -278,7 +276,6 @@ func (s *Session) SendResponse(sequence uint32, payload []byte, status uint8) er
 	}
 	s.finishAdmissionLocked()
 	s.mu.Unlock()
-	s.wakeWriter()
 	return nil
 }
 

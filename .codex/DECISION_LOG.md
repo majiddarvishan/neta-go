@@ -1832,3 +1832,11 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Deferred (needs a follow-up owner decision after server evidence):** full sharding changes the fairness model to per-shard round-robin with work stealing, needs a cross-shard lost-wakeup protocol, and breaks the Phase Q V20 overlay M1 observer, which reads the pool lock/map/worker count directly (V21 port required). The measured ceiling is the pool lock share of mutex delay (≈17% at cpu 8 on the owner server).
 
 **Boundaries:** no public API, wire, default or tag change; benchmarks advisory only.
+
+## 90. REV-P15 and REV-P10 step 1 reverted; full REV-P10 sharding not pursued (2026-12-11)
+
+**Evidence:** owner server campaign `3adf7d3e50b1` vs `7d90acc` (i5-12400, `-cpu 4,8`, count 10): sec/op geomean +0.35% (18 faster / 34 slower / 100 unchanged). One Session with 16–64 producers (64B–1KiB) +3..+5% slower; CallbackConcurrency Completion +1..+2% slower; 1–4 producers −2..−4% faster. Mutex delay fell (100.3 → 93.5 ms) but `writev` CPU share rose (26.4% → 27.4%): waking the Writer outside `mu` shrank its batches; the inline pool claim lengthened the pool critical section.
+
+**Owner decision (2026-12-11):** revert both (`git revert` of `8a0d364` and `3adf7d3`); runtime and Phase Q overlay identical to `7d90acc`. Keep the two new scheduler tests (Completion round-robin, Goexit accounting). REV-P10 full sharding is not pursued: the measured upside does not justify the V21 overlay port, cross-shard wakeup protocol and fairness change. REV-P14 must treat Writer batch size as the primary metric.
+
+**Boundaries:** no public API, wire, default or tag change; benchmarks advisory only.

@@ -32,7 +32,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
             "func (s *Session) enqueueControlLocked(item *outboundFrame) error {\n"
             "\ts.queuedControlBytes = next\n\tif item.barrier {\n"
             "}\nfunc (s *Session) enqueueApplicationLocked(item *outboundFrame) error {\n"
-            "\ts.appQueue = append(s.appQueue, item)\n\treturn nil\n}\n"
+            "\ts.appQueue = append(s.appQueue, item)\n\ts.cond.Signal()\n}\n"
             "func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {\n"
             "\tif item == nil {\n\t\treturn\n\t}\n\tif item.control {\n}\n"
         )
