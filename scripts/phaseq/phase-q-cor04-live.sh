@@ -58,7 +58,7 @@ tests=(
   TestAbruptTCPResetClosesBoundGeneration
   TestGracefulEOFClosesBoundGeneration
 )
-listed="$("$GO_BIN" test -list '^Test' .)"
+listed="$("$GO_BIN" test -list '^Test' ./internal/core)"
 for test_name in "${tests[@]}"; do
   if ! grep -Fxq "$test_name" <<<"$listed"; then
     echo "Required Q-COR-04 test missing: $test_name" >&2
@@ -139,9 +139,9 @@ stage compare-cpp-golden bash -c \
   _ "$GOLDEN_BIN" "$OUT_DIR/cpp-golden.txt" "testdata/neta-cpp-1.5.0/golden.txt"
 
 stage live-interop-and-faults env GOMAXPROCS=2 NETA_CPP_PEER_BIN="$PEER_BIN" \
-  timeout 120s "$GO_BIN" test -count=1 -timeout=90s -run "$pattern" .
+  timeout 120s "$GO_BIN" test -count=1 -timeout=90s -run "$pattern" ./internal/core
 
 stage live-interop-and-faults-race env GOMAXPROCS=2 NETA_CPP_PEER_BIN="$PEER_BIN" \
-  timeout 120s "$GO_BIN" test -race -count=1 -timeout=90s -run "$pattern" .
+  timeout 120s "$GO_BIN" test -race -count=1 -timeout=90s -run "$pattern" ./internal/core
 
 echo "Q-COR-04 bounded real-peer interoperability and transport-fault checks completed."

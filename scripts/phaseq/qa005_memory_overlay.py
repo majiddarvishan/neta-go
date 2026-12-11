@@ -98,18 +98,29 @@ def patch_benchmark(source):
     return source.rstrip() + '\n' + HELPER
 
 
+def package_dir(source):
+    """Directory holding the neta implementation and its benchmark fixtures.
+
+    Since DECISION_LOG §95 the implementation lives in internal/core; older
+    checkouts (v1.0.0 .. v1.1.0) keep it in the repository root.
+    """
+    core = source / 'internal' / 'core'
+    return core if (core / 'session.go').is_file() else source
+
+
 def prepare(source, output):
     source = source.resolve(strict=True)
     output = output.resolve()
     if source == output or source in output.parents:
         raise ValueError('overlay output must be outside the source checkout')
-    original = [(source / name).read_bytes() for name in FIXTURES]
+    pkg = package_dir(source)
+    original = [(pkg / name).read_bytes() for name in FIXTURES]
     patched = patch_benchmark(original[1].decode('utf-8')).encode('utf-8')
     # No writing to checkout. The effective digest is identical for the same fixtures.
     output.mkdir(parents=True, exist_ok=False)
     replacement = output / 'benchmark_test.go'
     replacement.write_bytes(patched)
-    overlay = {'Replace': {str(source / FIXTURES[1]): str(replacement)}}
+    overlay = {'Replace': {str(pkg / FIXTURES[1]): str(replacement)}}
     (output / 'overlay.json').write_text(json.dumps(overlay, sort_keys=True) + '\n')
     manifest = {
         'adapter_id': ADAPTER_ID,

@@ -152,19 +152,19 @@ comparator() {
     python3 -m unittest discover -s scripts/phaseq -p test_qa005_compare.py -v
 }
 scan() {
-    go test -run '^$' -bench '^BenchmarkPendingDeadlineScan$' \
+    go test ./internal/core -run '^$' -bench '^BenchmarkPendingDeadlineScan$' \
         -benchtime=150ms -benchmem -count=1 -cpu=1,4 \
         -cpuprofile="$DIR/qa004-scan-cpu.pprof" -timeout=20m
 }
 detection() {
-    go test -run '^$' -bench '^BenchmarkPendingDeadlineDetection$' \
+    go test ./internal/core -run '^$' -bench '^BenchmarkPendingDeadlineDetection$' \
         -benchtime=1200x -benchmem -count=1 -cpu=4 \
         -cpuprofile="$DIR/qa004-detection-cpu.pprof" -timeout=20m
 }
 qa005_core() { ARTIFACT_DIR="$DIR/qa005-core" bash scripts/phaseq/qa005_report.sh core; }
 qa005_full() { ARTIFACT_DIR="$DIR/qa005-full" bash scripts/phaseq/qa005_report.sh full; }
 soak_30m() {
-    NETA_SOAK_SECONDS=1800 go test -count=1 -run '^TestMemoryStabilitySoak$' \
+    NETA_SOAK_SECONDS=1800 go test ./internal/core -count=1 -run '^TestMemoryStabilitySoak$' \
         -timeout=34m -v
 }
 evidence_check() {

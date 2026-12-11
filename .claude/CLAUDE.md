@@ -41,7 +41,8 @@ make wire-compat  # pinned Pinex C++ 1.5.0 golden fixtures + Go codec tests (nee
 make smoke        # coverage + paired Client/Server example smoke
 make perf-smoke   # short benchmark smoke (advisory only)
 go test -count=1 ./...                      # quick full test run (~1 min)
-go test -race -count=1 -run '^TestName$' .  # single test under race
+go test -race -count=1 -run '^TestName$' ./internal/core  # single test under race
+go generate ./...                           # regenerate neta.go after changing exported names in internal/core
 python3 -B -m unittest discover -s scripts/phaseq -p "test_qa005_*.py"  # Phase Q Python evidence tooling tests
 ```
 

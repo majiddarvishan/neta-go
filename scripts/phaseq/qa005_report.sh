@@ -21,7 +21,7 @@ mkdir -p "$OUT"
     echo "started=$(date -u +%FT%TZ)"
 } > "$OUT/metadata.txt"
 cd "$ROOT"
-go test -run '^$' -bench "$SELECTOR" \
+go test ./internal/core -run '^$' -bench "$SELECTOR" \
     -benchtime=250ms -count=1 -benchmem -cpu=4 -timeout=25m \
     2>&1 | tee "$OUT/${MODE}-benchmark.log"
 echo "No baseline comparison performed; gate disabled." | tee "$OUT/status.txt"

@@ -11,6 +11,8 @@ SCRIPT = pathlib.Path(__file__).with_name("qa005_owned_buffers_overlay.py")
 spec = importlib.util.spec_from_file_location("qa005_owned_buffers_overlay", SCRIPT)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
+# Implementation sources (internal/core since DECISION_LOG §95).
+CORE = mod.charge.package_dir(SCRIPT.parents[2])
 
 
 class OwnedBuffersOverlayTest(unittest.TestCase):
@@ -70,7 +72,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         patched = mod.patch_charges(charges)
         self.assertIn("qa005SubtractOwnedLocked(s, &s.qa005OwnedIncomingApp", patched)
         self.assertIn("qa005SubtractOwnedLocked(s, &s.qa005OwnedIncomingReply", patched)
-        transport = (SCRIPT.parents[2] / "session_transport.go").read_text()
+        transport = (CORE / "session_transport.go").read_text()
         patched = mod.patch_transport(transport)
         allocation = patched.find("body = make([]byte, bodyLength)")
         self.assertNotIn("io.ReadFull(s.conn", transport)
@@ -91,7 +93,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
 
 
     def test_actual_source_outbound_build_to_queue_transfer(self):
-        source = (SCRIPT.parents[2] / "session.go").read_text()
+        source = (CORE / "session.go").read_text()
         patched = mod.patch_session(source)
         self.assertEqual(patched.count("qa005Transferred := false"), 3)
         self.assertEqual(patched.count("qa005Transferred = true"), 3)
@@ -115,7 +117,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
             mod.patch_session(patched)
 
     def test_control_paths_patch_in_real_sources(self):
-        source = SCRIPT.parents[2]
+        source = CORE
         session = mod.patch_session((source / "session.go").read_text())
         control = mod.patch_control((source / "session_control.go").read_text())
         self.assertIn("qa005RegisterControlLocked(s, control)", session)
@@ -132,7 +134,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         self.assertNotIn('b.ReportMetric(float64(p.ownedPeak), "retained-attributed-B")', mod.BENCHMARK_HELPERS)
 
     def test_gap_and_snapshot_cost_are_diagnostic_only(self):
-        source = (SCRIPT.parents[2] / "benchmark_test.go").read_text()
+        source = (CORE / "benchmark_test.go").read_text()
         patched = mod.patch_benchmark(source)
         self.assertIn('probe-owned-max-sample-gap-ns', patched)
         self.assertIn('probe-owned-max-snapshot-ns', patched)
@@ -143,7 +145,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
 
 
     def test_transient_admission_epoch_patch_matches_real_source(self):
-        source = SCRIPT.parents[2]
+        source = CORE
         server = mod.patch_server_lifecycle((source / "server_lifecycle.go").read_text())
         struct = mod.patch_types((source / "types.go").read_text())
         fixture = mod.patch_benchmark((source / "benchmark_test.go").read_text())
@@ -159,7 +161,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
 
 
     def test_unreserved_inbound_bind_patch_and_source_unchanged(self):
-        source = SCRIPT.parents[2]
+        source = CORE
         internal = mod.patch_internal((source / "session_internal.go").read_text())
         transport = mod.patch_transport((source / "session_transport.go").read_text())
         self.assertIn("qa005TransientBodyBytes uint64", internal)
@@ -190,13 +192,13 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         self.assertIn("s.panicMu.Lock()", h)
         self.assertIn("TestQA005OwnedOverlayD1StackTextRetention", h)
         self.assertIn("probe-d1-unique-stack-text-peak-B",
-                      mod.patch_benchmark((SCRIPT.parents[2] / "benchmark_test.go").read_text()))
+                      mod.patch_benchmark((CORE / "benchmark_test.go").read_text()))
         self.assertIn('"observes_d1_unique_stack_text_only": True', SCRIPT.read_text())
         self.assertNotIn('ReportMetric(float64(p.d1StackPeak), "retained-attributed-B")', h)
 
 
     def test_m1_pending_identity_hooks_and_no_unapproved_byte_estimator(self):
-        source = SCRIPT.parents[2]
+        source = CORE
         session = mod.patch_session((source / "session.go").read_text())
         internal = mod.patch_internal((source / "session_internal.go").read_text())
         self.assertIn("qa005RegisterPendingLocked(s, pending)", session)
@@ -210,7 +212,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
 
 
     def test_m1_static_struct_footprint_remains_separate_unqualified_diagnostic(self):
-        source = SCRIPT.parents[2]
+        source = CORE
         benchmark = mod.patch_benchmark((source / "benchmark_test.go").read_text())
         self.assertIn('"unsafe"', benchmark)
         self.assertIn("probe-m1-pending-struct-logical-peak-B", benchmark)
@@ -230,7 +232,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         self.assertIn("unsafe.SliceData(queue.tasks)",h)
         self.assertIn("capacity*taskSize",h)
         self.assertIn("TestQA005OwnedOverlayM1WorkerQueueBackingLifetime",h)
-        patched = mod.patch_benchmark((SCRIPT.parents[2] / "benchmark_test.go").read_text())
+        patched = mod.patch_benchmark((CORE / "benchmark_test.go").read_text())
         self.assertIn("probe-m1-worker-task-slots-logical-peak-B",patched)
         self.assertIn("probe-m1-worker-queue-struct-logical-peak-B",patched)
         self.assertNotIn('ReportMetric(float64(p.m1WorkerSlotPeak), "retained-attributed-B")',patched)
@@ -248,7 +250,7 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         self.assertIn("func qa005M1WorkerStructFootprint(count uint64)",helper)
         self.assertIn("unsafe.Sizeof(callbackWorker{})",helper)
         self.assertIn("TestQA005OwnedOverlayM1WorkerStructFootprint",helper)
-        patched = mod.patch_benchmark((SCRIPT.parents[2] / "benchmark_test.go").read_text())
+        patched = mod.patch_benchmark((CORE / "benchmark_test.go").read_text())
         self.assertIn("probe-m1-worker-struct-logical-peak-B",patched)
         self.assertNotIn('ReportMetric(float64(p.m1WorkerStructPeak), "retained-attributed-B")',patched)
         self.assertIn('"m1_worker_struct_footprint_excludes_stacks_channels_allocator": True',SCRIPT.read_text())
@@ -270,9 +272,9 @@ class OwnedBuffersOverlayTest(unittest.TestCase):
         self.assertIn("client.connectDone == nil", h)
         self.assertIn("TestQA005OwnedOverlayClientTransientGenerationChurn", h)
         self.assertIn("TestQA005OwnedOverlayClientCurrentAndInFlightInvalidation", h)
-        fixture = mod.patch_benchmark((SCRIPT.parents[2] / "benchmark_test.go").read_text())
+        fixture = mod.patch_benchmark((CORE / "benchmark_test.go").read_text())
         self.assertIn("qa005OwnedClientEpoch map[*Client]uint64", fixture)
-        source = (SCRIPT.parents[2] / "client_connect.go").read_text()
+        source = (CORE / "client_connect.go").read_text()
         self.assertIn("c.generation++", source)
         self.assertIn("c.current = session", source)
         self.assertIn("c.current = nil", source)
