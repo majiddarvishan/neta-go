@@ -2,6 +2,8 @@
 
 **Status: approved Go/toolchain and CI-tested platform baseline (2026-11-17).**
 
+> **Since 2026-12-11 (DECISION_LOG §94) the repository has no GitHub Actions CI.** The evidence below is historical. Changes are now gated by the local `make ci` on the maintainer's machine (Linux/amd64, current Go toolchain); the Go 1.23 minimum is no longer re-tested automatically on each change.
+
 **Latest merged-main CI (2026-11-19):** [Go 44547311083](https://github.com/majiddarvishan/neta-go/actions/runs/44547311083) PASS on SHA `fb57668e182dc102f94044393b3d8f2a33aeddae`. The original 2026-11-17 toolchain/platform evidence below remains a dated baseline; this does not expand supported GOOS/GOARCH or authorize a release.
 
 ## Verified evidence

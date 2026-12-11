@@ -35,7 +35,9 @@ if they disagree with `.codex/`, trust `.codex/` and update `.claude/`.
 ```bash
 make check        # gofmt + go vet + uncached unit tests (scripts/ci/ci-check.sh check)
 make race         # uncached race detector
-make verify       # all correctness checks (what CI "Go" job runs)
+make ci           # pre-merge gate: verify + smoke + wire-compat (replaces GitHub CI)
+make verify       # all correctness checks
+make wire-compat  # pinned Pinex C++ 1.5.0 golden fixtures + Go codec tests (needs g++)
 make smoke        # coverage + paired Client/Server example smoke
 make perf-smoke   # short benchmark smoke (advisory only)
 go test -count=1 ./...                      # quick full test run (~1 min)
@@ -48,12 +50,12 @@ Artifacts go to `artifacts/` (git-ignored). Heavy targets (`make benchmark`, `ma
 
 ## Hard rules (summary — details in workflow-rules.md)
 
-1. `main` is protected: work on a branch, merge through a PR; required checks are
-   `Go` and `Verify Go wire codec against pinned Pinex C++ 1.5.0`.
+1. `main` is protected: work on a branch and merge through a PR. There is no GitHub CI
+   (DECISION_LOG §94): run `make ci` locally on the PR head and record its result before merging.
 2. Never create, move or delete tags (`v1.0.0`, `v1.0.0-rc.1` are immutable).
 3. Do not change public API, wire format, defaults or production Go code without an explicit
    owner decision recorded in `.codex/DECISION_LOG.md`.
-4. Never claim PASS/qualification without evidence (CI run URL, exact SHA, command output).
+4. Never claim PASS/qualification without evidence (exact SHA, command and its output).
    Partial evidence stays `OPEN` / `INCONCLUSIVE`; the Performance Gate stays DISABLED and no
    numeric SLA/baseline is approved.
 5. Every status change is recorded in `.codex/TASKS.md` (checkbox + evidence) and

@@ -19,13 +19,15 @@ run as an owner-gated, evidence-driven process; these rules are as important as 
 - `gofmt`, `go vet`, race tests must pass; tests that are flaky must be fixed in tests, not hidden.
 
 ## Git / GitHub
-- Branch from `main` (naming used: `feature/…`, `qual/…`, `docs/…`, `release/…`), open a PR,
-  wait for required checks, then merge. Never push directly to `main`.
+- Branch from `main` (naming used: `feature/…`, `qual/…`, `docs/…`, `release/…`, `chore/…`),
+  open a PR, run `make ci` locally on the PR head, record the result (SHA + output summary) in the
+  PR and `.codex`, then merge. Never push directly to `main`.
+- No GitHub Actions CI (DECISION_LOG §94). `main` protection requires a PR but no status checks.
 - Never create/move/delete release tags. `v1.0.0` and `v1.0.0-rc.1` are immutable.
 - Branch deletion only after verifying that unique source/docs exist on `main` (exact-SHA guard).
 
 ## Evidence and status language
-- Record exact SHAs, CI run URLs, commands and counts. "PASS" only with evidence.
+- Record exact SHAs, commands and counts. "PASS" only with evidence.
 - Keep partial results `OPEN`, `INCONCLUSIVE`, `DRIFT-INCONCLUSIVE`, `NOT_MEASURED`; flags such as
   `baseline_approved=false`, `continuous_interval_bound_proved=false` stay false until proven.
 - Synthetic tests never imply host/reference qualification. No numeric SLA or baseline is approved;

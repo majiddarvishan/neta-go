@@ -9,14 +9,12 @@ examples/ (14 commands)     client, server, *-config, *-concurrency, *-reconnect
                             *-bind-validator, *-diagnostics, *-peer-router; examples/config/*.json
 test/interop/               neta_cpp_peer.cpp — live C++ peer for interop CI
 testdata/neta-cpp-1.5.0/    pinned C++ golden fixture (golden.cpp / golden.txt) + source snapshot
-scripts/ci/                 ci-check.sh, performance.sh, example-smoke.sh, examples-dev-smoke.sh,
-                            local-final-validation.sh
+scripts/ci/                 ci-check.sh, wire-compat.sh, performance.sh, example-smoke.sh,
+                            examples-dev-smoke.sh, local-final-validation.sh (no GitHub CI since §94)
 scripts/phaseq/             phase-q-*.sh, qa005_*.sh/.py (+ test_qa005_*.py) — Phase Q evidence tooling
 scripts/campaign/           rev_server_campaign.sh, target_workload.sh (owner server runs)
 docs/                       API, CONFIGURATION, LIFECYCLE, PROTOCOL, PERFORMANCE_QUALIFICATION,
                             RELEASE_READINESS, SUPPORT, releases/, performance-baselines/
-.github/workflows/          go.yml, neta-cpp-wire-compat.yml, wire-fuzz.yml, performance.yml,
-                            static-analysis.yml, phase-q-*.yml
 .codex/                     TASKS, DECISION_LOG, HANDOFF, README; dated reports in archive/
 ```
 
