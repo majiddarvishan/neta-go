@@ -61,4 +61,4 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
       guarded by `TestFacadeUpToDate` in `internal/facadegen`). Root: 74 → 11 files; the only
       Go files are `neta.go` and `example_quickstart_test.go`. Public API identical (176 entries checked);
       test list identical (201). Cost: `go doc` no longer lists methods of aliased types.
-- [ ] **STRUCT-L3-03** PR and merge after the owner's approval.
+- [x] **STRUCT-L3-03** PR #66 merged (squash `70301a4`, tree identical to the tested `1ab4939`).
