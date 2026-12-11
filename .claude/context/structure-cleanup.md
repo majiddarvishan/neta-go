@@ -68,5 +68,5 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
 - [x] **V2-API-01** Server handlers get the SystemID; `server.SendRequest/SendNoWait/Request(systemID, ...)`;
       `server.SendResponse(req, ...)`; `Connection(s)`, `CloseConnection`, `UnbindConnection`.
 - [x] **V2-API-03** No `/v2` module path and no migration layer: the library has no users yet (§97).
-- [ ] **V2-API-02** PR review and merge (owner). Tagging `v2.0.0` needs a separate decision.
+- [x] **V2-API-02** PR #68 merged (squash `df96954`). The next release tag needs a separate decision (must be `v1.x`, §97).
 

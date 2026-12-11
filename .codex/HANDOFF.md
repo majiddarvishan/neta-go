@@ -1,3 +1,5 @@
+> **SERVER API WITHOUT SESSION MERGED (2026-12-11):** PR #68 squash-merged as `df96954`; tree identical to the tested `b440a1b` (clean-checkout `make ci`, race x3, V20 overlay x3, Phase Q Python PASS). No tag; the next release must be `v1.x` (§97).
+
 > **NO COMPATIBILITY LAYER (2026-12-11, DECISION_LOG §97):** Owner: the library has no users yet. `/v2` module path and README migration note removed from PR #68; the Server API change stays in place under `github.com/majiddarvishan/neta-go`. Next release tag must be `v1.x` (Go `/vN` rule). Until external users exist, API changes are made directly.
 
 > **V2 SERVER API (2026-12-11, DECISION_LOG §96):** Branch `feature/v2-server-api`, commit `d32ee44`. Server API no longer exposes `Session`: handlers get the SystemID, sends go by SystemID, `SendResponse(req)` is reconnect-safe, `Connection(s)` replace `Session(s)`. Module path `github.com/majiddarvishan/neta-go/v2`; Client API, wire and defaults unchanged. Clean-checkout `make ci`, race x3, V20 overlay x3, Phase Q Python PASS. Awaiting owner approval to merge; no tag.
