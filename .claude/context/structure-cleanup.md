@@ -57,7 +57,8 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
 ## Level 3b — implementation into `internal/core` (owner chose this, DECISION_LOG §95)
 
 - [x] **STRUCT-L3-02** All implementation and package-internal tests moved to `internal/core`;
-      root `neta.go` is a generated alias facade (`go generate ./...`, guarded by
-      `TestFacadeUpToDate`). Root: 74 → 13 files. Public API identical (176 entries checked);
+      root `neta.go` is a generated alias facade with the package docs (`go generate ./...`,
+      guarded by `TestFacadeUpToDate` in `internal/facadegen`). Root: 74 → 11 files; the only
+      Go files are `neta.go` and `example_quickstart_test.go`. Public API identical (176 entries checked);
       test list identical (201). Cost: `go doc` no longer lists methods of aliased types.
 - [ ] **STRUCT-L3-03** PR and merge after the owner's approval.

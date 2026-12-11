@@ -1,21 +1,20 @@
-package neta
+package facadegen
 
 import (
 	"bytes"
 	"os"
 	"testing"
-
-	"github.com/majiddarvishan/neta-go/internal/facadegen"
 )
 
 // TestFacadeUpToDate fails when an exported identifier was added to, changed in
-// or removed from internal/core without regenerating neta.go (go generate ./...).
+// or removed from internal/core, or package_doc.txt was edited, without
+// regenerating the root neta.go (go generate ./... from the repository root).
 func TestFacadeUpToDate(t *testing.T) {
-	want, _, err := facadegen.Generate("internal/core")
+	want, _, err := Generate("../core")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := os.ReadFile("neta.go")
+	got, err := os.ReadFile("../../neta.go")
 	if err != nil {
 		t.Fatal(err)
 	}

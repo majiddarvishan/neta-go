@@ -3,11 +3,13 @@
 ## Layout
 
 ```
-doc.go, neta.go (root)      package neta: package docs + GENERATED facade (aliases, re-exported
-                            values, forwarding funcs) for every exported name of internal/core;
-                            regenerate with `go generate ./...`; TestFacadeUpToDate guards it
+neta.go (root)              package neta, GENERATED: package docs (from internal/facadegen/
+                            package_doc.txt) + aliases, re-exported values and forwarding funcs
+                            for every exported name of internal/core; `go generate ./...`;
+                            TestFacadeUpToDate (internal/facadegen) guards it
+example_quickstart_test.go  README quick start, compiled/run by go test, shown as package example
 internal/core/              the whole engine and its package-internal tests (package core)
-internal/facadegen/         generator for neta.go (+ cmd/facadegen)
+internal/facadegen/         generator for neta.go (+ cmd/facadegen, package_doc.txt, drift test)
 internal/wire/              frame/PDU codec, sequence generator, V1/V2 Bind, fuzz targets
 examples/ (14 commands)     client, server, *-config, *-concurrency, *-reconnect, *-v1,
                             *-bind-validator, *-diagnostics, *-peer-router; examples/config/*.json
@@ -26,7 +28,7 @@ docs/                       API, CONFIGURATION, LIFECYCLE, PROTOCOL, PERFORMANCE
 
 | File | Responsibility |
 |---|---|
-| `doc.go` (root) | package contract (admission ≠ delivery, payload ownership, callback model) |
+| `internal/facadegen/package_doc.txt` | package contract (admission ≠ delivery, payload ownership, callback model) |
 | `neta.go` (root) | generated public facade; edit `internal/core`, then `go generate ./...` |
 | *(all files below are in `internal/core/`)* | |
 | `client.go`, `client_connect.go`, `client_lifecycle.go` | `NewClient`, `Connect` (dial + Bind), reconnect supervisor (full-jitter backoff, no replay), `CurrentSession`, `Stop` |
