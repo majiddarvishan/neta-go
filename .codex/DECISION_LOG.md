@@ -1840,3 +1840,11 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Owner decision (2026-12-11):** revert both (`git revert` of `8a0d364` and `3adf7d3`); runtime and Phase Q overlay identical to `7d90acc`. Keep the two new scheduler tests (Completion round-robin, Goexit accounting). REV-P10 full sharding is not pursued: the measured upside does not justify the V21 overlay port, cross-shard wakeup protocol and fairness change. REV-P14 must treat Writer batch size as the primary metric.
 
 **Boundaries:** no public API, wire, default or tag change; benchmarks advisory only.
+
+## 91. Owner target workload; measurement before further optimization (2026-12-11)
+
+**Owner input (2026-12-11):** the project needs up to 100 Sessions, ≈1 KB messages, ≈100,000 messages/s, and very low latency with a 2 ms ceiling. The owner asked to stop trial-and-error tuning.
+
+**Decision:** further performance work is driven by an open-loop target-workload harness (REV-Q06) instead of closed-loop micro-benchmarks and mutex-delay metrics. The server CPU profile already shows syscalls ≈41% and goroutine park/wake ≈21% of CPU versus <5% for locks, so candidate changes must state a predicted effect on syscalls/msg, context switches/msg, allocations/msg or tail latency and are checked with targeted interleaved A/B before a full campaign. **Owner clarification (2026-12-11):** 100k msg/s is the **total** across all Sessions; the 2 ms budget is **one-way p99**; peers are connected by a **10 Gbps** network. The harness runs over loopback, so it measures library + kernel cost; real-network one-way latency adds NIC/switch time (≈1 µs serialization for 1 KB at 10 Gbps plus switch/NIC latency), to be confirmed later with a two-host run.
+
+**Boundaries:** test/script only; no public API, wire, default or tag change; results advisory, no SLA.

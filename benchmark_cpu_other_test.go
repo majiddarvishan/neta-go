@@ -9,3 +9,7 @@ import "time"
 func benchmarkCPUTime() (time.Duration, bool) {
 	return 0, false
 }
+
+func targetProcCounters() (syscr, syscw, vcsw, ivcsw uint64, ok bool) {
+	return 0, 0, 0, 0, false
+}
