@@ -15,5 +15,5 @@ Where to look:
 - Open work: [`.codex/TASKS.md`](.codex/TASKS.md)
 - Decisions: [`.codex/DECISION_LOG.md`](.codex/DECISION_LOG.md)
 - Latest handoff: top of [`.codex/HANDOFF.md`](.codex/HANDOFF.md)
-- Architecture/performance/usability review: [`.codex/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md`](.codex/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md)
+- Architecture/performance/usability review: [`.codex/archive/rev-2026-12/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md`](.codex/archive/rev-2026-12/NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md)
 - Changes: [`CHANGELOG.md`](CHANGELOG.md)

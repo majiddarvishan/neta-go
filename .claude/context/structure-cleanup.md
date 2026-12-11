@@ -17,26 +17,31 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
       `examples-dev-light.yml` (triggered by deleted branches). They stay readable at tag `v1.0.0`;
       `docs/RELEASE_READINESS.md` links now point there.
 - [x] **STRUCT-L1-03** Remove the local, untracked `neta-go.test` binary (12 MB; already ignored).
-- [ ] **STRUCT-L1-04** PR checks green (`Go`, C++ wire) and squash merge.
+- [x] **STRUCT-L1-04** PR #63 checks green (`Go`, C++ wire) and squash merged as `b15829b`.
 
 ## Level 2 — folders (PR: `chore/structure-cleanup-l2`, after L1 is merged)
 
-- [ ] **STRUCT-L2-01** Split `scripts/` (44 flat files):
+- [x] **STRUCT-L2-01** Split `scripts/` (44 flat files):
       - `scripts/ci/` — `ci-check.sh`, `example-smoke.sh`, `examples-dev-smoke.sh`,
         `local-final-validation.sh`, `performance.sh`
-      - `scripts/phaseq/` — `phase-q-*.sh`, `qa005_*.sh`, `qa005_*.py`
-      - `scripts/phaseq/tests/` — `test_qa005_*.py`
+      - `scripts/phaseq/` — `phase-q-*.sh`, `qa005_*.sh`, `qa005_*.py` and their `test_qa005_*.py`
+        (tests stay next to their modules: a separate `tests/` folder would have meant
+        rewriting the imports of 13 test files for no gain)
       - `scripts/campaign/` — `rev_server_campaign.sh`, `target_workload.sh`
-      Update every caller: `Makefile`, `.github/workflows/*.yml`, scripts that call each other,
-      Python imports in tests, docs and `.claude/CLAUDE.md` commands.
-- [ ] **STRUCT-L2-02** Move dated `.codex/` reports (≈73 of 77 files) into `.codex/archive/`
-      (`design-2026-11/`, `release-v1.0/`, `phase-q/`, `rev-2026-12/`). Keep `TASKS.md`,
-      `DECISION_LOG.md`, `HANDOFF.md`, `README.md` at the top. Rewrite relative links with a
-      script and check that no link is broken.
-- [ ] **STRUCT-L2-03** Move release notes to `docs/releases/` (`RELEASE_V1.0.0_NOTES.md`,
-      `RELEASE_V1.1.0_NOTES.md`); fix links in `README.md`, `CHANGELOG.md`, `STATUS.md`.
-- [ ] **STRUCT-L2-04** Verify: `make verify`, `python3 -B -m unittest` on the moved tests,
-      V20 overlay generation, link check; PR checks green; squash merge.
+      Makefile, workflows, docs and `.claude` commands updated. Scripts that run code from
+      another checkout (`qa005_qualify.sh`, `qa005_baseline_capture.sh`) accept both the old
+      flat and the new layout; `phase-q-cor01.sh` still runs v1.0.0's own scripts inside the
+      v1.0.0 worktree.
+- [x] **STRUCT-L2-02** Moved 73 dated `.codex/` reports into `.codex/archive/`
+      (`design-2026-11/` 32, `release-v1.0/` 10, `phase-q/` 30, `rev-2026-12/` 1). `TASKS.md`,
+      `DECISION_LOG.md`, `HANDOFF.md`, `README.md` stay at the top. Links and path mentions were
+      rewritten by script; repo-wide relative-link check: 0 broken (also fixed 3 links that
+      Level 1 had broken, now pointing to tag `v1.0.0`).
+- [x] **STRUCT-L2-03** Moved release notes to `docs/releases/` (`RELEASE_V1.0.0_NOTES.md`,
+      `RELEASE_V1.1.0_NOTES.md`); links fixed.
+- [ ] **STRUCT-L2-04** Verify and merge. Local: `make check` PASS, `make smoke` PASS, Phase Q
+      Python tests OK, V20 overlay generated + 27 overlay tests PASS, ORD-EVID workflow
+      assertions PASS, 0 broken links. Remaining: PR checks green and squash merge.
 
 ## Level 3 — root Go file names (optional)
 

@@ -23,7 +23,7 @@ go get github.com/majiddarvishan/neta-go@v1.1.0
 
 Requires Go **1.23+**; no third-party dependencies. `v1.1.0` is the current release (additive API
 over `v1.0.0`, same wire format); full Phase Q performance and retained-memory qualification is still
-pending and no throughput/latency/memory SLA is claimed ([release notes](docs/RELEASE_V1.1.0_NOTES.md)).
+pending and no throughput/latency/memory SLA is claimed ([release notes](docs/releases/RELEASE_V1.1.0_NOTES.md)).
 
 ## Quick start
 

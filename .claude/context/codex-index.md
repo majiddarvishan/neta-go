@@ -1,8 +1,12 @@
-# Guide to `.codex/` (≈80 files, mostly Persian prose + English terms)
+# Guide to `.codex/` (mostly Persian prose + English terms)
 
 Start with: `README.md` (index) → top of `HANDOFF.md` (latest status) → `TASKS.md` (checkboxes)
-→ `DECISION_LOG.md` (binding decisions §1–§86). HANDOFF/TASKS/DECISION_LOG are large (≈200 KB);
+→ `DECISION_LOG.md` (binding decisions §1–§93). HANDOFF/TASKS/DECISION_LOG are large (≈200 KB);
 read them with `grep -n '^#'` and targeted `sed -n` ranges rather than whole.
+
+Layout (since 2026-12-11, §93): the four living files stay in `.codex/`; dated reports live in
+`.codex/archive/{design-2026-11,release-v1.0,phase-q,rev-2026-12}/`. The table below names files
+without their folder: `ls .codex/archive/*/` or `find .codex -name 'NAME*'` locates them.
 
 | Topic | Files |
 |---|---|
