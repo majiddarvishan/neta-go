@@ -38,7 +38,7 @@ tests=(
   TestClientCurrentSessionReturnsOnlyBoundGeneration
 )
 
-listed="$("$GO_BIN" test -list '^Test' .)"
+listed="$("$GO_BIN" test -list '^Test' ./internal/core)"
 for test_name in "${tests[@]}"; do
   if ! grep -Fxq "$test_name" <<<"$listed"; then
     echo "Required Q-COR-02 test missing: $test_name" >&2

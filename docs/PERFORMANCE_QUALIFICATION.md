@@ -24,8 +24,8 @@ For a short advisory snapshot on an unqualified workstation:
 ```bash
 make qa005-report
 bash scripts/phaseq/qa005_report.sh full  # all 24 selected workloads; advisory only
-go test -run '^$' -bench '^BenchmarkPendingDeadlineScan$' -benchmem -count=3 -cpu=1,4
-go test -run '^$' -bench '^BenchmarkPendingDeadlineDetection$' -benchtime=1200x -benchmem -count=3 -cpu=4
+go test ./internal/core -run '^$' -bench '^BenchmarkPendingDeadlineScan$' -benchmem -count=3 -cpu=1,4
+go test ./internal/core -run '^$' -bench '^BenchmarkPendingDeadlineDetection$' -benchtime=1200x -benchmem -count=3 -cpu=4
 ```
 
 For the owner-approved stable reference machine, use two separate checked-out exact-SHA source trees (baseline and candidate), equivalent toolchain and host:
@@ -42,7 +42,7 @@ The comparator requires the **exact selected 8 Core / 24 Full benchmark names**,
 
 Preflight rejects a baseline or candidate without identical `qa005_qualification_benchmark_test.go` / `benchmark_test.go` (or the corresponding QA-004 fixture), or with modified tracked source files. **The original main commit before these fixtures were introduced cannot serve as an executable matched baseline by itself.** Source SHA, exact scenario mode and a benchmark-source SHA-256 fingerprint are recorded and checked for equal test definitions. A missing or mismatched fixture is not a passing comparison; the script exits before costly paired work. The comparator uses conservative Bonferroni-adjusted two-sided 95% confidence intervals over paired log ratios, and labels missing metrics, unequal environments, insufficient P99 samples or missing owner-approved baseline as INCONCLUSIVE. It never treats missing metrics as zero regression. `cpu-ns/op` uses Linux process user+system CPU time sampled *outside* the workload hot path; no metric is emitted where that source is unavailable. `detect-p99-ns` must come from actual internal timeout settlement. Wall-clock `ns/op` is not an acceptable CPU/detection substitute. `heap-live-B` is a process-wide instantaneous value **not** attributable retained library bytes; absent an accepted `retained-attributed-B` measurement, that metric stays **INCONCLUSIVE** rather than inventing a PASS.
 
-**30-minute stability:** run `NETA_SOAK_SECONDS=1800 go test -count=1 -run '^TestMemoryStabilitySoak$' -timeout=34m -v` on the qualified machine. Shorter checks are development evidence only. The hosted final verification workflow does **not** automatically spend thirty minutes on this exercise.
+**30-minute stability:** run `NETA_SOAK_SECONDS=1800 go test ./internal/core -count=1 -run '^TestMemoryStabilitySoak$' -timeout=34m -v` on the qualified machine. Shorter checks are development evidence only. The hosted final verification workflow does **not** automatically spend thirty minutes on this exercise.
 
 ## Local A/A noise probe — before approving a reference machine
 

@@ -118,14 +118,14 @@ capture_metadata() {
 
 run_runtime_metadata() {
     run_logged "RUNTIME METADATA TEST" "$RUN_DIR/runtime-metadata.txt" \
-        "$GO_BIN" test -count=1 -run '^TestRuntimeMetadata$' -v
+        "$GO_BIN" test ./internal/core -count=1 -run '^TestRuntimeMetadata$' -v
 }
 
 run_smoke() {
     capture_metadata
     run_runtime_metadata
     run_logged "PERFORMANCE SMOKE" "$RUN_DIR/perf-smoke.txt" \
-        "$GO_BIN" test -run '^$' \
+        "$GO_BIN" test ./internal/core -run '^$' \
         -bench '^BenchmarkProfileBaseline$' \
         -benchmem -benchtime=1s -count=1 -cpu=4 \
         -timeout=5m -outputdir="$RUN_DIR"
@@ -136,7 +136,7 @@ run_soak() {
         "$RUN_DIR/memory-soak-time.txt" \
         "$RUN_DIR/memory-soak.txt" \
         env NETA_SOAK_SECONDS="$SOAK_SECONDS" \
-        "$GO_BIN" test -count=1 -v \
+        "$GO_BIN" test ./internal/core -count=1 -v \
         -run '^TestMemoryStabilitySoak$' -timeout=7m
 }
 
@@ -158,18 +158,18 @@ run_full() {
     run_runtime_metadata
 
     run_logged "BENCHMARK MATRIX" "$RUN_DIR/benchmark-matrix.txt" \
-        "$GO_BIN" test -run '^$' -bench '^Benchmark' \
+        "$GO_BIN" test ./internal/core -run '^$' -bench '^Benchmark' \
         -benchmem -benchtime=250ms -count=3 -cpu=1,4 -timeout=35m
 
     run_logged "SESSION SCALING: 1 TO 512 SESSIONS" "$RUN_DIR/session-scale.txt" \
-        "$GO_BIN" test -run '^$' -bench '^BenchmarkScaleSessions$' \
+        "$GO_BIN" test ./internal/core -run '^$' -bench '^BenchmarkScaleSessions$' \
         -benchmem -benchtime=1s -count=1 -cpu=4 -timeout=15m
 
     run_soak
 
     run_timed_logged "SMALL-PAYLOAD CPU/HEAP/MUTEX/BLOCK PROFILES" \
         "$RUN_DIR/profile-time.txt" "$RUN_DIR/profile-run.txt" \
-        "$GO_BIN" test -run '^$' -bench '^BenchmarkProfileBaseline$' \
+        "$GO_BIN" test ./internal/core -run '^$' -bench '^BenchmarkProfileBaseline$' \
         -benchmem -benchtime=10s -count=1 -cpu=4 -timeout=10m \
         -outputdir="$RUN_DIR" \
         -cpuprofile="$RUN_DIR/cpu.pprof" \
@@ -181,7 +181,7 @@ run_full() {
 
     run_timed_logged "LARGE-PAYLOAD CPU/HEAP/MUTEX/BLOCK PROFILES" \
         "$RUN_DIR/profile-large-time.txt" "$RUN_DIR/profile-large-run.txt" \
-        "$GO_BIN" test -run '^$' -bench '^BenchmarkProfileLargeBaseline$' \
+        "$GO_BIN" test ./internal/core -run '^$' -bench '^BenchmarkProfileLargeBaseline$' \
         -benchmem -benchtime=5s -count=1 -cpu=4 -timeout=10m \
         -outputdir="$RUN_DIR" \
         -cpuprofile="$RUN_DIR/cpu-large.pprof" \

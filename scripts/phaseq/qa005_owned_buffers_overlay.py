@@ -2008,7 +2008,8 @@ def prepare(source, output):
     output = output.resolve()
     if source == output or source in output.parents:
         raise ValueError("overlay output must be outside source checkout")
-    original = {name: (source / name).read_bytes() for name in
+    pkg = charge.package_dir(source)
+    original = {name: (pkg / name).read_bytes() for name in
                 (*FIXTURES, "session.go", "session_internal.go", "session_transport.go", "session_control.go", "resource_charges.go", "types.go", "server_lifecycle.go", "worker_scheduler.go", "client_connect.go", "client_lifecycle.go")}
     edited = {name: PATCHES[name](original[name].decode("utf-8")).encode("utf-8")
               for name in SOURCE_FILES}
@@ -2017,7 +2018,7 @@ def prepare(source, output):
     for name, contents in edited.items():
         target = output / name
         target.write_bytes(contents)
-        paths[str(source / name)] = str(target)
+        paths[str(pkg / name)] = str(target)
     (output / "overlay.json").write_text(json.dumps({"Replace": paths}, sort_keys=True) + "\n")
     source_fixture = charge.digest([original[name] for name in FIXTURES])
     effective_fixture = charge.digest([edited.get(name, original[name]) for name in FIXTURES])

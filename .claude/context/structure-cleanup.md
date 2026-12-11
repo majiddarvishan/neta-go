@@ -43,7 +43,7 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
 
 ## Level 3 — root Go file names (optional)
 
-- [-] **STRUCT-L3-01** Rename phase-named tests (`phase_q_cor02_test.go`, `qa004_*`, `qa005_*`)
+- [-] **STRUCT-L3-01** (superseded by L3-02) Rename phase-named tests (`phase_q_cor02_test.go`, `qa004_*`, `qa005_*`)
       to behaviour names and give benchmarks/harnesses a shared `bench_*` prefix. Touches
       Phase Q tooling and workflows. Waiting for an owner decision.
 
@@ -54,7 +54,11 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
 - [x] **CI-REMOVE-02** Required checks removed from `main` protection. A PR is now required
       explicitly (0 approvals, so the owner merges own PRs); force-push and deletion stay blocked.
 
-## Not recommended
+## Level 3b — implementation into `internal/core` (owner chose this, DECISION_LOG §95)
 
-- Splitting the implementation into `internal/...` packages: tightly coupled to Session
-  internals; high cost (new V21 overlay, tests, behaviour risk) for little gain.
+- [x] **STRUCT-L3-02** All implementation and package-internal tests moved to `internal/core`;
+      root `neta.go` is a generated alias facade with the package docs (`go generate ./...`,
+      guarded by `TestFacadeUpToDate` in `internal/facadegen`). Root: 74 → 11 files; the only
+      Go files are `neta.go` and `example_quickstart_test.go`. Public API identical (176 entries checked);
+      test list identical (201). Cost: `go doc` no longer lists methods of aliased types.
+- [ ] **STRUCT-L3-03** PR and merge after the owner's approval.

@@ -116,7 +116,7 @@ class ComparatorTests(unittest.TestCase):
             self.assertIsNone(metrics["retained_bytes"])
 
     def test_go_fixture_and_exact_selected_scenarios_match(self):
-        fixture = FILE.parents[2] / "qa005_qualification_benchmark_test.go"
+        fixture = FILE.parents[2] / "internal" / "core" / "qa005_qualification_benchmark_test.go"
         content = fixture.read_text(encoding="utf-8")
         pattern = re.compile(
             r'\{"(Core|Full)", "(RR|NoWait)", (\d+), (\d+), (\d+), "(medium|near)"\}'

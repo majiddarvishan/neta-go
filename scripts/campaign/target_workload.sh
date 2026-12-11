@@ -48,7 +48,7 @@ run() {
   local label="$1"
   shift
   echo "== $label"
-  env "$@" "$GO_BIN" test -run '^TestTargetWorkload$' -count=1 -timeout 60m . >/dev/null
+  env "$@" "$GO_BIN" test -run '^TestTargetWorkload$' -count=1 -timeout 60m ./internal/core >/dev/null
   local rc=$?
   echo "   rc=$rc"
   if [[ $rc -ne 0 ]]; then

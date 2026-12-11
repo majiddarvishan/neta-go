@@ -1,9 +1,15 @@
-# neta-go architecture (summary as of 2026-12-10, main `d81608f`)
+# neta-go architecture (summary; layout as of 2026-12-11, DECISION_LOG §95)
 
 ## Layout
 
 ```
-*.go (root, package neta)   public API + engine (single package; internals unexported)
+neta.go (root)              package neta, GENERATED: package docs (from internal/facadegen/
+                            package_doc.txt) + aliases, re-exported values and forwarding funcs
+                            for every exported name of internal/core; `go generate ./...`;
+                            TestFacadeUpToDate (internal/facadegen) guards it
+example_quickstart_test.go  README quick start, compiled/run by go test, shown as package example
+internal/core/              the whole engine and its package-internal tests (package core)
+internal/facadegen/         generator for neta.go (+ cmd/facadegen, package_doc.txt, drift test)
 internal/wire/              frame/PDU codec, sequence generator, V1/V2 Bind, fuzz targets
 examples/ (14 commands)     client, server, *-config, *-concurrency, *-reconnect, *-v1,
                             *-bind-validator, *-diagnostics, *-peer-router; examples/config/*.json
@@ -22,7 +28,9 @@ docs/                       API, CONFIGURATION, LIFECYCLE, PROTOCOL, PERFORMANCE
 
 | File | Responsibility |
 |---|---|
-| `doc.go` | package contract (admission ≠ delivery, payload ownership, callback model) |
+| `internal/facadegen/package_doc.txt` | package contract (admission ≠ delivery, payload ownership, callback model) |
+| `neta.go` (root) | generated public facade; edit `internal/core`, then `go generate ./...` |
+| *(all files below are in `internal/core/`)* | |
 | `client.go`, `client_connect.go`, `client_lifecycle.go` | `NewClient`, `Connect` (dial + Bind), reconnect supervisor (full-jitter backoff, no replay), `CurrentSession`, `Stop` |
 | `server.go`, `server_lifecycle.go` | `NewServer`, `Start`/accept loop, pre-Bind admission, BindValidator slots, SystemID uniqueness maps, `Stop` |
 | `session.go` | public Session API: `SendRequest`, `SendNoWait`, `SendResponse`, `Unbind`, `Close`, `Done`, `Err`, `ProtocolVersion` |
@@ -53,7 +61,7 @@ Unbind 0x03/0x83, Enquire Link 0x04/0x84. Bind body = BindType(0 uni, 1 bi) + Sy
 **V1** adds trailing NUL, SystemID ≤ 19 bytes; **V2 (default)** no NUL, ≤ 20 bytes.
 Version fixed per Session; default V2 server accepts V1 or V2 Bind; no negotiation/fallback.
 
-## Selected defaults (config.go)
+## Selected defaults (internal/core/config.go)
 
 Timeouts: request/frame-assembly/connect/bind/pre-bind/write 30s, unbind 10s, Enquire Link idle 30s
 (0 disables) + response 10s, worker idle grace 30s. Session: 4 MiB queued in/out, 256 frames,

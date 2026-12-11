@@ -1880,3 +1880,15 @@ Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in
 **Merge rule from now on:** run `make ci` on the PR head locally and record SHA and result in the PR and `.codex` before merging.
 
 **Accepted loss:** no clean-machine run, no automatic test on the Go 1.23 minimum toolchain, no scheduled/extended wire fuzzing, no Phase Q workflow checks (ORD-EVID text assertions, MEM-004 synthetic, Q-COR-01/02/03). The scripts remain under `scripts/` and can be run by hand. Historic CI run URLs in `.codex/` and `docs/` remain valid evidence for their dates.
+
+## 95. Implementation moved to `internal/core` behind a generated alias facade (2026-12-11)
+
+**Owner instruction:** "من 3 رو می خوام. یک برنچ بساز و این کار رو انجام بده" (option 3: move the code into `internal/` packages); asked to choose a method, the owner chose «همه با type alias» after being told that `go doc`/pkg.go.dev would no longer list the methods of aliased types and that Phase Q tooling must be adapted.
+
+**Change:** the 22 implementation files and 41 package-internal test files move unchanged (package clause only) to `internal/core` (package `core`). The root package `neta` keeps only two Go files (owner follow-up: «2 رو انجام بده»): the README quick-start example test and a generated `neta.go` carrying the package documentation (from `internal/facadegen/package_doc.txt`), its own `go:generate` line and type aliases, constants, error variables (same values, so `errors.Is` keeps working) and forwarding functions, each with the original doc comment. `internal/facadegen` generates it (`go generate ./...`); `TestFacadeUpToDate` in `internal/facadegen` fails when it is stale.
+
+**Compatibility evidence:** exported API of `github.com/majiddarvishan/neta-go` compared from compiler export data before/after (types with underlying types and full method sets, functions, constants with values, variables): 176 entries, identical. Test/benchmark/example list (201) identical to `main`. Wire format, defaults and behaviour unchanged (no code edits apart from the package clause).
+
+**Accepted costs:** `go doc` / pkg.go.dev show `type Session = core.Session` without the method list; `%T` and panic stacks print `core.` instead of `neta.`; tests and benchmarks now run with `./internal/core`.
+
+**Tooling:** scripts run `go test ./internal/core` for the current tree. Scripts that work on another checkout detect the layout (`internal/core/session.go` present or not): `qa005_qualify.sh` (fixture parity now ignores only the `package` clause line), `rev_server_campaign.sh` baseline (`benchstat -ignore pkg`), V20/memory overlays (`package_dir`). `qa005_baseline_capture.sh` stays as is (pinned flat-layout SOURCE-V1 anchor).

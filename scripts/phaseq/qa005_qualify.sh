@@ -45,12 +45,21 @@ if [[ "$MODE" == qa004 ]]; then
 fi
 export QA005_BENCHTIME="$BENCHTIME"
 
+# Since DECISION_LOG §95 the implementation and its benchmark fixtures live in
+# internal/core; checkouts up to v1.1.0 keep them in the repository root.
+pkg_of() {
+    if [[ -f "$1/internal/core/session.go" ]]; then echo "$1/internal/core"; else echo "$1"; fi
+}
+# The workload is compared without the package clause (package neta in the
+# flat layout, package core after §95); every other byte must match.
+fixture_body() { sed '0,/^package [A-Za-z_][A-Za-z0-9_]*$/{//d}' "$1"; }
+
 # Never run expensive pairs against a source that lacks the benchmark or has
 # a differently defined workload. A missing baseline harness (including the
 # original main before QA-005) is not a valid comparison.
 for source_dir in "$BASELINE" "$CANDIDATE"; do
     for fixture in "${FIXTURES[@]}"; do
-        if [[ ! -f "$source_dir/$fixture" ]]; then
+        if [[ ! -f "$(pkg_of "$source_dir")/$fixture" ]]; then
             echo "INCONCLUSIVE: missing $fixture in $source_dir; no benchmark pairs executed" >&2
             exit 2
         fi
@@ -67,7 +76,8 @@ for source_dir in "$BASELINE" "$CANDIDATE"; do
     fi
 done
 for fixture in "${FIXTURES[@]}"; do
-    if ! cmp -s "$BASELINE/$fixture" "$CANDIDATE/$fixture"; then
+    if ! cmp -s <(fixture_body "$(pkg_of "$BASELINE")/$fixture") \
+                <(fixture_body "$(pkg_of "$CANDIDATE")/$fixture"); then
         echo "INCONCLUSIVE: workload fixture $fixture differs between exact-SHA checkouts" >&2
         exit 2
     fi
@@ -77,7 +87,7 @@ for side in baseline candidate; do
     mkdir -p "$OUTPUT/$side"
     if [[ "$side" == baseline ]]; then source_dir="$BASELINE"; else source_dir="$CANDIDATE"; fi
     (
-        cd "$source_dir"
+        cd "$(pkg_of "$source_dir")"
         python3 - "$OUTPUT/$side/environment.json" <<'PY'
 import hashlib, json, os, pathlib, platform, subprocess, sys
 def command(*args):
@@ -123,7 +133,7 @@ for i in $(seq 1 10); do
         echo "QA-004/005 $MODE pair=$name side=$side"
         if [[ "$ORD_EVID" == 1 ]]; then
             # Opt-in report-only wrapper, unchanged go test arguments and logs.
-            (cd "$source_dir" && python3 -B "$SCRIPT_DIR/qa005_ord_evidence.py" \
+            (cd "$(pkg_of "$source_dir")" && python3 -B "$SCRIPT_DIR/qa005_ord_evidence.py" \
                 --environment "$OUTPUT/$side/environment.json" \
                 --output "$OUTPUT/ord-evidence" \
                 --pair "$i" --side "$side" --mode "$MODE" \
@@ -135,7 +145,7 @@ for i in $(seq 1 10); do
                     go test -run '^$' -bench "$SELECTOR" \
                     -benchtime="$BENCHTIME" -count=1 -benchmem -cpu=4 -timeout=45m)
         else
-            (cd "$source_dir" && go test -run '^$' -bench "$SELECTOR" \
+            (cd "$(pkg_of "$source_dir")" && go test -run '^$' -bench "$SELECTOR" \
                 -benchtime="$BENCHTIME" -count=1 -benchmem -cpu=4 -timeout=45m) \
                 > "$OUTPUT/$side/$name.log" 2>&1
         fi
@@ -161,4 +171,4 @@ if [[ "$ORD_EVID" == 1 ]]; then
     echo "ORD-EVID process/time/host traces: $OUTPUT/ord-evidence"
     echo "ORD-EVID report: $OUTPUT/ord-drift-diagnostics.json (DRIFT-INCONCLUSIVE)"
 fi
-echo "Optional 30-minute stability: NETA_SOAK_SECONDS=1800 go test -run '^TestMemoryStabilitySoak$' -timeout=34m -v"
+echo "Optional 30-minute stability: NETA_SOAK_SECONDS=1800 go test ./internal/core -run '^TestMemoryStabilitySoak$' -timeout=34m -v"

@@ -150,16 +150,16 @@ OVERLAY_DIR="$(mktemp -d)/qa005-owned"
 step "phase Q owned-buffer overlay (generate)" overlay-manifest.txt \
     python3 -B scripts/phaseq/qa005_owned_buffers_overlay.py --source "$ROOT_DIR" --output "$OVERLAY_DIR"
 step "phase Q owned-buffer overlay (race x3)" overlay-race.txt \
-    env GOMAXPROCS=2 "$GO_BIN" test -overlay "$OVERLAY_DIR/overlay.json" -race -count=3 -timeout=20m -run '^TestQA005OwnedOverlay' -v .
+    env GOMAXPROCS=2 "$GO_BIN" test -overlay "$OVERLAY_DIR/overlay.json" -race -count=3 -timeout=20m -run '^TestQA005OwnedOverlay' -v ./internal/core
 rm -rf "$(dirname "$OVERLAY_DIR")"
 
 # ---------- 3. benchmarks: current ----------
 step "bench current (compare set)" bench-new.txt \
     "$GO_BIN" test -run '^$' -bench "$COMPARE_BENCH" -benchmem \
-    -benchtime="$BENCHTIME" -count="$COUNT" -cpu="$CPUS" -timeout=600m .
+    -benchtime="$BENCHTIME" -count="$COUNT" -cpu="$CPUS" -timeout=600m ./internal/core
 step "bench current (REV-only set)" bench-new-only.txt \
     "$GO_BIN" test -run '^$' -bench "$NEW_BENCH" -benchmem \
-    -benchtime="$BENCHTIME" -count="$COUNT" -cpu="$CPUS" -timeout=180m .
+    -benchtime="$BENCHTIME" -count="$COUNT" -cpu="$CPUS" -timeout=180m ./internal/core
 
 # ---------- 4. benchmarks: baseline ----------
 if [[ "$BASELINE" != none ]]; then
@@ -167,8 +167,11 @@ if [[ "$BASELINE" != none ]]; then
     if git rev-parse --verify --quiet "$BASELINE^{commit}" >/dev/null || git fetch --quiet origin "refs/tags/$BASELINE:refs/tags/$BASELINE"; then
         git worktree add --quiet --detach "$BASE_DIR" "$BASELINE"
         git -C "$BASE_DIR" rev-parse HEAD > "$RUN_DIR/baseline-sha.txt"
+        # Baselines before DECISION_LOG §95 keep the implementation in the root package.
+        BASE_PKG=.
+        [[ -f "$BASE_DIR/internal/core/session.go" ]] && BASE_PKG=./internal/core
         step "bench baseline $BASELINE (compare set)" bench-old.txt \
-            bash -c "cd '$BASE_DIR' && '$GO_BIN' test -run '^\$' -bench '$COMPARE_BENCH' -benchmem -benchtime='$BENCHTIME' -count='$COUNT' -cpu='$CPUS' -timeout=600m ."
+            bash -c "cd '$BASE_DIR' && '$GO_BIN' test -run '^\$' -bench '$COMPARE_BENCH' -benchmem -benchtime='$BENCHTIME' -count='$COUNT' -cpu='$CPUS' -timeout=600m $BASE_PKG"
     else
         STEP_RESULTS+=("baseline ref $BASELINE not found: comparison skipped")
     fi
@@ -179,7 +182,7 @@ fi
 # ---------- 5. benchstat (optional; raw files are kept either way) ----------
 if [[ -s "$RUN_DIR/bench-old.txt" && -s "$RUN_DIR/bench-new.txt" ]]; then
     step "benchstat baseline vs current" benchstat.txt \
-        "$GO_BIN" run golang.org/x/perf/cmd/benchstat@latest "$RUN_DIR/bench-old.txt" "$RUN_DIR/bench-new.txt"
+        "$GO_BIN" run golang.org/x/perf/cmd/benchstat@latest -ignore pkg "$RUN_DIR/bench-old.txt" "$RUN_DIR/bench-new.txt"
 fi
 
 # ---------- 6. profiles at the highest CPU count ----------
@@ -187,7 +190,7 @@ for kind in Small Large; do
     bench=BenchmarkProfileBaseline; tag=small
     [[ "$kind" == Large ]] && { bench=BenchmarkProfileLargeBaseline; tag=large; }
     step "profiles $tag -cpu $MAX_CPU" "profile-$tag.txt" \
-        "$GO_BIN" test -run '^$' -bench "^$bench\$" -benchmem -benchtime=10s -count=1 \
+        "$GO_BIN" test ./internal/core -run '^$' -bench "^$bench\$" -benchmem -benchtime=10s -count=1 \
         -cpu="$MAX_CPU" -timeout=20m -outputdir="$RUN_DIR" \
         -cpuprofile="$RUN_DIR/cpu-$tag.pprof" -memprofile="$RUN_DIR/heap-$tag.pprof" \
         -mutexprofile="$RUN_DIR/mutex-$tag.pprof" -blockprofile="$RUN_DIR/block-$tag.pprof"
@@ -200,7 +203,7 @@ done
 rm -f "$RUN_DIR"/*.test
 # A short execution trace (scheduler hand-offs); traces grow ~20 MB per second.
 step "execution trace small -cpu $MAX_CPU (300ms)" trace-run.txt \
-    "$GO_BIN" test -run '^$' -bench '^BenchmarkProfileBaseline$' -benchtime=300ms -count=1 \
+    "$GO_BIN" test ./internal/core -run '^$' -bench '^BenchmarkProfileBaseline$' -benchtime=300ms -count=1 \
     -cpu="$MAX_CPU" -timeout=10m -outputdir="$RUN_DIR" -trace="$RUN_DIR/trace-small.out"
 rm -f "$RUN_DIR"/*.test
 
@@ -208,5 +211,5 @@ rm -f "$RUN_DIR"/*.test
 if [[ "$SOAK_SECONDS" != 0 ]]; then
     step "memory soak ${SOAK_SECONDS}s" soak.txt \
         env NETA_SOAK_SECONDS="$SOAK_SECONDS" "$GO_BIN" test -count=1 -v \
-        -run '^TestMemoryStabilitySoak$' -timeout="$(( SOAK_SECONDS / 60 + 10 ))m" .
+        -run '^TestMemoryStabilitySoak$' -timeout="$(( SOAK_SECONDS / 60 + 10 ))m" ./internal/core
 fi
