@@ -39,9 +39,7 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
       Level 1 had broken, now pointing to tag `v1.0.0`).
 - [x] **STRUCT-L2-03** Moved release notes to `docs/releases/` (`RELEASE_V1.0.0_NOTES.md`,
       `RELEASE_V1.1.0_NOTES.md`); links fixed.
-- [ ] **STRUCT-L2-04** Verify and merge. Local: `make check` PASS, `make smoke` PASS, Phase Q
-      Python tests OK, V20 overlay generated + 27 overlay tests PASS, ORD-EVID workflow
-      assertions PASS, 0 broken links. Remaining: PR checks green and squash merge.
+- [x] **STRUCT-L2-04** Verified and merged: PR #64 (all checks incl. Phase Q PASS), squash `d124183`.
 
 ## Level 3 — root Go file names (optional)
 
@@ -53,8 +51,8 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
 
 - [x] **CI-REMOVE-01** Delete all 10 workflows; add `make wire-compat` (pinned C++ golden check,
       needs `g++`) and `make ci` (verify + smoke + wire-compat) as the local pre-merge gate.
-- [ ] **CI-REMOVE-02** Remove the required checks `test` and `Verify Go wire codec…` from `main`
-      branch protection (PR requirement stays).
+- [x] **CI-REMOVE-02** Required checks removed from `main` protection. A PR is now required
+      explicitly (0 approvals, so the owner merges own PRs); force-push and deletion stay blocked.
 
 ## Not recommended
 

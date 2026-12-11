@@ -145,10 +145,10 @@ This file is the **single canonical implementation task tracker** for `neta-go`.
 - [x] **STRUCT-L2-01 — Split `scripts/`** into `ci/`, `phaseq/`, `campaign/` (Python tests stay beside their modules; no `tests/` subfolder); Makefile, workflows, docs updated; cross-checkout calls accept flat and grouped layouts.
 - [x] **STRUCT-L2-02 — Archive dated `.codex/` reports** under `.codex/archive/` (73 files: design-2026-11 32, release-v1.0 10, phase-q 30, rev-2026-12 1); links and path mentions rewritten; 0 broken relative links.
 - [x] **STRUCT-L2-03 — Move release notes** to `docs/releases/`; links fixed.
-- [ ] **STRUCT-L2-04 — Level 2 verification and PR.** Local: `make check`, `make smoke`, Phase Q Python tests, V20 overlay (27 tests), ORD-EVID assertions, link check PASS. Pending: PR checks and squash merge.
+- [x] **STRUCT-L2-04 — Level 2 verification and PR.** Local: `make check`, `make smoke`, Phase Q Python tests, V20 overlay (27 tests), ORD-EVID assertions, link check PASS. PR #64: `test`, C++ wire, Q-COR-01/02/03, V20, ORD-EVID PASS (advisory `analyze` failed: staticcheck/Go version); squash `d124183`.
 - [-] **STRUCT-L3-01 — Rename root Go test files** (optional; not authorized).
 - [x] **CI-REMOVE-01 — Delete all GitHub Actions workflows** (DECISION_LOG §94); add local `make wire-compat` and `make ci`; update CLAUDE/workflow rules, STATUS, SUPPORT. Evidence: local `make ci` PASS (see HANDOFF).
-- [ ] **CI-REMOVE-02 — Remove required status checks from `main` protection** via `gh api` (keep PR requirement); verify with `gh api .../branches/main/protection`.
+- [x] **CI-REMOVE-02 — Remove required status checks from `main` protection** via `gh api` (keep PR requirement). Evidence: `PUT /repos/majiddarvishan/neta-go/branches/main/protection` returned `required_status_checks=null`, `required_pull_request_reviews.required_approving_review_count=0` (PR now explicitly required; before, only the checks blocked direct pushes), `enforce_admins=true`, `allow_force_pushes=false`, `allow_deletions=false`.
 
 ### Architecture / Performance / Usability review backlog — 2026-12-10 (PROPOSED, NOT AUTHORIZED)
 
