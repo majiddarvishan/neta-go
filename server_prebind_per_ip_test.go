@@ -56,6 +56,10 @@ func TestServerPreBindPerIPLimit(t *testing.T) {
 	waitPreBind(t, server, 0)
 	client := connectTestClient(t, server, "per-ip-client")
 	_ = client
+	// The server marks the Session Bound, and releases its Pre-Bind slot, only
+	// after the Bind response has been written; the client can observe the
+	// response first. Wait for the release before testing the freed slot.
+	waitPreBind(t, server, 0)
 	third, err := net.Dial("tcp", server.Addr().String())
 	if err != nil {
 		t.Fatal(err)
