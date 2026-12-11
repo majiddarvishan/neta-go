@@ -5,3 +5,7 @@
 *.test
 *.out
 *.prof
+
+# Python bytecode caches
+__pycache__/
+*.pyc
