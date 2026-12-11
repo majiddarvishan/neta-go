@@ -1858,3 +1858,15 @@ The fixed `QA004-QA005-SOURCE-V1` code SHA remains `9b7b2318f73d173a99d22489042f
 **Unchanged:** `v1.0.0`, `v1.0.1`, `v1.0.0-rc.1` are not moved or deleted. No SLA/baseline, Performance Gate stays DISABLED, Phase Q packages stay OPEN.
 
 **Note:** tag `v1.0.1` (annotated, "Phase Q qualification harness update", on `d81608f`, runtime identical to `v1.0.0`) exists on origin but was not recorded in `.codex/`; it is recorded here and in `CHANGELOG.md`.
+
+## 93. Repository structure cleanup — Level 1 then Level 2 authorized (2026-12-11)
+
+**Owner instruction:** "اول 1 و بعد 2" — do Level 1, then Level 2 of the structure proposal, each in a separate PR; record the tasks under `.claude/` so the owner can follow them.
+
+**Level 1 (authorized):** untrack `scripts/__pycache__/*.pyc` and ignore Python bytecode; delete the five one-shot workflows whose triggers can no longer fire (`publish-integration-rc-tag`, `publish-v1-ga`, `cleanup-merged-release-branches`, `qa-final-validation`, `examples-dev-light`; they remain readable at tag `v1.0.0`, and `docs/RELEASE_READINESS.md` links point there); remove the local untracked `neta-go.test` binary.
+
+**Level 2 (authorized, after Level 1 merges):** split `scripts/` into `ci/`, `phaseq/` (+ `tests/`), `campaign/`; move dated `.codex/` reports into `.codex/archive/` keeping `TASKS`, `DECISION_LOG`, `HANDOFF`, `README` at the top; move release notes to `docs/releases/`; update every caller and link.
+
+**Not authorized:** Level 3 (renaming root Go test files) and any `internal/` package split. No production Go code, public API, wire format, defaults or tags change.
+
+Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in `.codex/TASKS.md`.

@@ -14,7 +14,7 @@ scripts/                    ci-check.sh, performance.sh, example-smoke.sh, phase
 docs/                       API, CONFIGURATION, LIFECYCLE, PROTOCOL, PERFORMANCE_QUALIFICATION,
                             RELEASE_READINESS, RELEASE_V1.0.0_NOTES, SUPPORT, performance-baselines/
 .github/workflows/          go.yml, neta-cpp-wire-compat.yml, wire-fuzz.yml, performance.yml,
-                            phase-q-*.yml, qa-final-validation.yml, publish-*.yml, cleanup-*.yml
+                            phase-q-*.yml
 .codex/                     engineering record: designs, decisions, tasks, handoff, evidence
 ```
 

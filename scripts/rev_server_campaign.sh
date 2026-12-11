@@ -152,7 +152,6 @@ step "phase Q owned-buffer overlay (generate)" overlay-manifest.txt \
 step "phase Q owned-buffer overlay (race x3)" overlay-race.txt \
     env GOMAXPROCS=2 "$GO_BIN" test -overlay "$OVERLAY_DIR/overlay.json" -race -count=3 -timeout=20m -run '^TestQA005OwnedOverlay' -v .
 rm -rf "$(dirname "$OVERLAY_DIR")"
-git checkout -- scripts/__pycache__ 2>/dev/null || true
 
 # ---------- 3. benchmarks: current ----------
 step "bench current (compare set)" bench-new.txt \

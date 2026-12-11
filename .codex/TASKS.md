@@ -136,6 +136,18 @@ This file is the **single canonical implementation task tracker** for `neta-go`.
 - [x] **REL-110-02 — PR and squash merge** of `feature/rev-improvements-2026-12-10` into `main` after required checks pass. Evidence: PR #61 (https://github.com/majiddarvishan/neta-go/pull/61), required `Go` and C++ wire checks PASS on the PR; squash commit `0557da96dac34c6036eaccbe13e08284f924c358`; tree identical to branch HEAD `1c38240`; 7 MB binary from branch history not in `main`. Advisory `Static analysis` FAILED (staticcheck 2025.1.1 cannot read Go 1.27 export data; tool mismatch, not a code finding).
 - [x] **REL-110-03 — Annotated tag `v1.1.0`** on the squash-merge commit after post-merge required checks pass; verify tag object and commit. Evidence: post-merge runs on `0557da9`: Go 48687677077 success, neta-cpp Wire Compatibility 48687676974 success, Phase Q Q-COR-02 48687676728 success (Static analysis 48687677033 failure, advisory tool mismatch). Tag object `2ad7f8c025a5ffb80cb816945a0935505f64a2ab` (`git cat-file -t` = `tag`) → commit `0557da96dac34c6036eaccbe13e08284f924c358`, confirmed on origin via `git ls-remote`.
 
+### Repository structure cleanup (DECISION_LOG §93; owner view: `.claude/context/structure-cleanup.md`)
+
+- [x] **STRUCT-L1-01 — Untrack Python bytecode:** 26 `scripts/__pycache__/*.pyc` removed from git; `__pycache__/` and `*.pyc` ignored.
+- [x] **STRUCT-L1-02 — Delete dead one-shot workflows:** `publish-integration-rc-tag`, `publish-v1-ga`, `cleanup-merged-release-branches`, `qa-final-validation`, `examples-dev-light` (kept readable at `v1.0.0`; `docs/RELEASE_READINESS.md` links repointed).
+- [x] **STRUCT-L1-03 — Remove local `neta-go.test` binary** (untracked, already ignored).
+- [ ] **STRUCT-L1-04 — Level 1 PR** checks green and squash merge.
+- [ ] **STRUCT-L2-01 — Split `scripts/`** into `ci/`, `phaseq/` (+ `tests/`), `campaign/`; update Makefile, workflows, callers, imports, docs.
+- [ ] **STRUCT-L2-02 — Archive dated `.codex/` reports** under `.codex/archive/`; rewrite and check links.
+- [ ] **STRUCT-L2-03 — Move release notes** to `docs/releases/`; fix links.
+- [ ] **STRUCT-L2-04 — Level 2 verification and PR** (`make verify`, Python tests, V20 overlay, link check, checks green, squash merge).
+- [-] **STRUCT-L3-01 — Rename root Go test files** (optional; not authorized).
+
 ### Architecture / Performance / Usability review backlog — 2026-12-10 (PROPOSED, NOT AUTHORIZED)
 
 Source: [architecture/performance/usability review](NETA_GO_ARCHITECTURE_PERFORMANCE_USABILITY_REVIEW_2026-12-10.md) of `main` `d81608f` (runtime code identical to `v1.0.0`). Owner goal: **ease of use + high performance**. These are proposals only: each task needs explicit owner authorization before implementation; tasks marked **[OD]** also supersede or extend an existing owner decision. They are a separate improvement backlog and are **not** counted in the 17 normalized Phase Q packages. Wire format must not change; Public API changes must be additive (target `v1.1.0`). Every performance task records before/after advisory `benchstat` evidence (no SLA/baseline claim).

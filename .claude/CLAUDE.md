@@ -18,11 +18,12 @@ Reply in the language the owner uses.
 |---|---|
 | Code map, runtime model, defaults | [.claude/context/architecture.md](context/architecture.md) |
 | Current status, open work packages | [.claude/context/project-status.md](context/project-status.md) |
+| Structure cleanup task list (STRUCT-*) | [.claude/context/structure-cleanup.md](context/structure-cleanup.md) |
 | Governance rules (approvals, tags, evidence, PRs) | [.claude/context/workflow-rules.md](context/workflow-rules.md) |
 | Guide to the `.codex/` engineering record | [.claude/context/codex-index.md](context/codex-index.md) |
 | Knowledge-graph memory (MCP Memory Server) | [.claude/memory/README.md](memory/README.md) |
 | Canonical task tracker (source of truth) | `.codex/TASKS.md` |
-| Architecture / owner decisions (source of truth) | `.codex/DECISION_LOG.md` (§1–§86) |
+| Architecture / owner decisions (source of truth) | `.codex/DECISION_LOG.md` (§1–§93) |
 | Running handoff log (newest entries on top) | `.codex/HANDOFF.md` |
 | Public user docs | `README.md`, `docs/*.md`, `examples/README.md` |
 
