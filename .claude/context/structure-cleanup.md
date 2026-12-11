@@ -62,3 +62,10 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
       Go files are `neta.go` and `example_quickstart_test.go`. Public API identical (176 entries checked);
       test list identical (201). Cost: `go doc` no longer lists methods of aliased types.
 - [x] **STRUCT-L3-03** PR #66 merged (squash `70301a4`, tree identical to the tested `1ab4939`).
+
+## v2 Server API without Session (DECISION_LOG §96, branch `feature/v2-server-api`)
+
+- [x] **V2-API-01** Server handlers get the SystemID; `server.SendRequest/SendNoWait/Request(systemID, ...)`;
+      `server.SendResponse(req, ...)`; `Connection(s)`, `CloseConnection`, `UnbindConnection`; module `/v2`.
+- [ ] **V2-API-02** PR review and merge (owner). Tagging `v2.0.0` needs a separate decision.
+
