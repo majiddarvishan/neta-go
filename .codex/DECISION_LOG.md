@@ -1917,3 +1917,13 @@ Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in
 
 **Rule going forward:** until the owner announces external users, API changes are made directly, without deprecation periods or compatibility adapters.
 
+## 98. Cluster examples with goconfig and a pluggable logger (2026-12-13)
+
+**Owner instruction:** two examples, ideally in one folder: (1) a server that many Clients connect to, answering their Requests and able to send a Request to one specific Client and get the answer; (2) a set of Clients connected to several servers where we choose which Client sends. Both must consider performance under high load, accept a logger and be configured with `github.com/majiddarvishan/goconfig`.
+
+**Change:** new separate Go module `examples/cluster` (like `custom-logger`, §88): programs `server` and `clients`, shared code in `internal/common` (goconfig loading, logger construction for fluxlog/slog/none, lock-free latency histogram, bounded in-flight load generator), `internal/serverapp`, `internal/clientapp`, end-to-end test `internal/e2e`. Dependencies: goconfig v1.7.0, fluxlog v0.3.2, zerolog; the library via `replace ../..`. Library code, API, wire and defaults unchanged.
+
+**Finding:** under load, Responses and server-pushed Requests share one connection's outgoing queue. A handler that drops a Response on `ErrQueueFull` leaves the peer waiting for its request timeout; without retry the e2e test failed 5/10 runs. Both handlers now retry `SendResponse` on backpressure for up to 1 s (documented in the example README).
+
+**Evidence:** `go test -race -count=10 ./internal/e2e` and `-count=30` PASS; manual run of two servers plus the fleet: about 240k Requests/s from two senders and 140k/s server push on loopback, 0 failures (advisory, not a benchmark). Not part of `make ci` (separate module with third-party dependencies).
+

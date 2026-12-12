@@ -70,3 +70,9 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
 - [x] **V2-API-03** No `/v2` module path and no migration layer: the library has no users yet (§97).
 - [x] **V2-API-02** PR #68 merged (squash `df96954`). The next release tag needs a separate decision (must be `v1.x`, §97).
 
+## Cluster examples (DECISION_LOG §98, branch `feature/cluster-examples`)
+
+- [x] **EX-CLUSTER-01** `examples/cluster`: `server` (answers many Clients, sends to one Client by SystemID)
+      and `clients` (fleet over several servers, choose senders); goconfig + logger; high-load design; e2e test.
+- [ ] **EX-CLUSTER-02** PR review and merge (owner).
+

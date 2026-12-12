@@ -89,3 +89,14 @@ bash scripts/ci/examples-dev-smoke.sh
 ~~~
 
 The fast harness builds the original 12 Phase-D binaries, runs focused example unit tests (including V1-only rejection and duplicate/unknown Bind tests), checks twelve positive/negative Client/Server loopback pairs, and tests a real Client reconnect by killing and restarting the Server on the identical ephemeral port. Readiness, second Bound generation, cleanup and client deadlines are bounded and observable. Logs go to artifacts/examples-dev. It is **not** QA-004 P99, QA-005 matched Core/Full runs, 30-minute soak, stress/fuzz or Performance Gate qualification. The original scripts/ci/example-smoke.sh remains unchanged.
+
+## Cluster under high load (separate module)
+
+[cluster](cluster/README.md) holds two programs in one folder: a `server` that answers many Clients
+and can send Requests to (or push load at) one chosen Client by SystemID, and a `clients` fleet
+spread over several servers where you choose which Clients send. Both are configured with
+[goconfig](https://github.com/majiddarvishan/goconfig) (JSON Schema validated, live `rate` change),
+take a `fluxlog`/`slog`/`none` logger from the config, and are built for throughput: bounded
+in-flight asynchronous Requests, backpressure handling and lock-free latency percentiles. Like
+`custom-logger`, it is its own Go module (it needs third-party packages) and is not part of
+`./...` or `make ci`; run `cd examples/cluster && go test -race ./...`.

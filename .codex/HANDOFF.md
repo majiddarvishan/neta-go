@@ -1,3 +1,5 @@
+> **CLUSTER EXAMPLES (2026-12-13, DECISION_LOG §98):** Branch `feature/cluster-examples`: `examples/cluster` (own module) with `server` and `clients` programs, goconfig config + JSON Schema, fluxlog/slog/none logger, bounded in-flight load generator, lock-free latency percentiles, live `/load/rate`. Found and fixed in the example: dropping a Response on a full outgoing queue made peers time out (5/10 e2e runs failed); handlers now retry on backpressure. e2e race x10/x30 PASS. Library unchanged.
+
 > **SERVER API WITHOUT SESSION MERGED (2026-12-11):** PR #68 squash-merged as `df96954`; tree identical to the tested `b440a1b` (clean-checkout `make ci`, race x3, V20 overlay x3, Phase Q Python PASS). No tag; the next release must be `v1.x` (§97).
 
 > **NO COMPATIBILITY LAYER (2026-12-11, DECISION_LOG §97):** Owner: the library has no users yet. `/v2` module path and README migration note removed from PR #68; the Server API change stays in place under `github.com/majiddarvishan/neta-go`. Next release tag must be `v1.x` (Go `/vN` rule). Until external users exist, API changes are made directly.

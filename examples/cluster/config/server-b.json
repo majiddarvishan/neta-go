@@ -1,0 +1,22 @@
+{
+  "name": "server-b",
+  "listen": "127.0.0.1:2776",
+  "stats_interval": "5s",
+  "logger": {"kind": "fluxlog", "level": "info", "format": "console", "library": true},
+  "response": {"mode": "echo"},
+  "limits": {
+    "max_bound_sessions": 1024,
+    "max_outstanding_requests": 65536,
+    "aggregate_queued_frames": 262144
+  },
+  "workers": {"application": 0, "completion": 0},
+  "session": {
+    "application_concurrency": 8,
+    "completion_concurrency": 8,
+    "max_outstanding_requests": 512,
+    "max_incoming_frames": 1024,
+    "max_outgoing_frames": 1024,
+    "max_queued_bytes": 16777216,
+    "request_timeout": "5s"
+  }
+}
