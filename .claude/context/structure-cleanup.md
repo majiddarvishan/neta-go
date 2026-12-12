@@ -74,5 +74,6 @@ Status legend: `[x]` done · `[ ]` open · `[-]` not authorized
 
 - [x] **EX-CLUSTER-01** `examples/cluster`: `server` (answers many Clients, sends to one Client by SystemID)
       and `clients` (fleet over several servers, choose senders); goconfig + logger; high-load design; e2e test.
-- [ ] **EX-CLUSTER-02** PR review and merge (owner).
+- [x] **EX-CLUSTER-02** PR #70 merged (squash `383ebfa`).
+- [ ] **REL-120** Release `v1.2.0` (§99): PR, `make ci`, merge, tag.
 

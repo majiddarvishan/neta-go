@@ -25,7 +25,7 @@ go get github.com/majiddarvishan/neta-go
 import neta "github.com/majiddarvishan/neta-go"
 ```
 
-Requires Go **1.23+**; no third-party dependencies. `v1.1.0` is the latest tagged release; full Phase Q performance and retained-memory qualification is still
+Requires Go **1.23+**; no third-party dependencies. `v1.2.0` is the current release ([notes](docs/releases/RELEASE_V1.2.0_NOTES.md)); full Phase Q performance and retained-memory qualification is still
 pending and no throughput/latency/memory SLA is claimed ([release notes](docs/releases/RELEASE_V1.1.0_NOTES.md)).
 
 ## Quick start
@@ -129,6 +129,6 @@ Generated logs and profiles live in ignored `artifacts/` directories.
 
 ## Status and license
 
-`v1.1.0` is the current release; Phase Q qualification is in progress ([status](docs/README.md)).
+`v1.2.0` is the current release; Phase Q qualification is in progress ([status](docs/README.md)).
 
 Licensed under [Apache-2.0](LICENSE), Copyright 2026 Majid Darvishan. Commercial and proprietary use is permitted subject to the license conditions.

@@ -1927,3 +1927,13 @@ Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in
 
 **Evidence:** `go test -race -count=10 ./internal/e2e` and `-count=30` PASS; manual run of two servers plus the fleet: about 240k Requests/s from two senders and 140k/s server push on loopback, 0 failures (advisory, not a benchmark). Not part of `make ci` (separate module with third-party dependencies).
 
+## 99. Release v1.2.0 authorized — squash-merge and annotated tag (2026-12-13)
+
+**Owner instruction:** "آره مرج کن. ورژن بزن و بعد تگ بزن" after PR #70 (cluster examples). PR #70 was squash-merged as `383ebfa`.
+
+**Version:** `v1.2.0`. The Server API change of §96 is breaking, but §97 keeps the module path without `/v2`, and Go allows `v2.0.0`+ tags only with a `/v2` path, so the next tag is a v1 minor. The release notes state the break explicitly.
+
+**Scope:** bump `VERSION`, finalize `CHANGELOG.md`, README/STATUS, `docs/releases/RELEASE_V1.2.0_NOTES.md`, example `go.mod` requirements; PR from `release/v1.2.0`, local `make ci` on the PR head, squash-merge, then an annotated tag `v1.2.0` on the merge commit, pushed and verified on origin.
+
+**Unchanged:** `v1.1.0`, `v1.0.1`, `v1.0.0`, `v1.0.0-rc.1` are not moved or deleted. No SLA/baseline; Performance Gate stays DISABLED; Phase Q packages stay OPEN.
+
