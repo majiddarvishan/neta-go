@@ -1,0 +1,62 @@
+{
+  "type": "object",
+  "required": ["listen"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {"type": "string"},
+    "listen": {"type": "string", "minLength": 1},
+    "stats_interval": {"type": "string"},
+    "logger": {"$ref": "#/definitions/logger"},
+    "response": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"mode": {"enum": ["echo", "ack"]}}
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_bound_sessions": {"type": "integer", "minimum": 1},
+        "max_outstanding_requests": {"type": "integer", "minimum": 1},
+        "aggregate_queued_frames": {"type": "integer", "minimum": 1},
+        "aggregate_queued_bytes": {"type": "integer", "minimum": 1}
+      }
+    },
+    "workers": {"$ref": "#/definitions/workers"},
+    "session": {"$ref": "#/definitions/session"}
+  },
+  "definitions": {
+    "logger": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["fluxlog", "slog", "none"]},
+        "level": {"enum": ["debug", "info", "warn", "error"]},
+        "format": {"enum": ["console", "json"]},
+        "file": {"type": "string"},
+        "library": {"type": "boolean"}
+      }
+    },
+    "workers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "application": {"type": "integer", "minimum": 0},
+        "completion": {"type": "integer", "minimum": 0}
+      }
+    },
+    "session": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "application_concurrency": {"type": "integer", "minimum": 1, "maximum": 32},
+        "completion_concurrency": {"type": "integer", "minimum": 1, "maximum": 32},
+        "max_outstanding_requests": {"type": "integer", "minimum": 1, "maximum": 512},
+        "max_incoming_frames": {"type": "integer", "minimum": 1, "maximum": 1024},
+        "max_outgoing_frames": {"type": "integer", "minimum": 1, "maximum": 1024},
+        "max_queued_bytes": {"type": "integer", "minimum": 1},
+        "request_timeout": {"type": "string"}
+      }
+    }
+  }
+}

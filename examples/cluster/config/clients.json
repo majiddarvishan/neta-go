@@ -1,0 +1,39 @@
+{
+  "name": "cluster-clients",
+  "stats_interval": "5s",
+  "logger": {"kind": "fluxlog", "level": "info", "format": "console", "library": true},
+  "servers": [
+    {"name": "a", "address": "127.0.0.1:2775"},
+    {"name": "b", "address": "127.0.0.1:2776"}
+  ],
+  "clients": [
+    {"system_id": "client-1", "server": "a"},
+    {"system_id": "client-2", "server": "a"},
+    {"system_id": "client-3", "server": "b"},
+    {"system_id": "client-4", "server": "b"}
+  ],
+  "client": {
+    "auto_reconnect": true,
+    "connect_timeout": "5s",
+    "max_outstanding_requests": 4096,
+    "workers": {"application": 0, "completion": 0},
+    "session": {
+      "application_concurrency": 4,
+      "completion_concurrency": 8,
+      "max_outstanding_requests": 512,
+      "max_incoming_frames": 1024,
+      "max_outgoing_frames": 1024,
+      "max_queued_bytes": 16777216,
+      "request_timeout": "5s"
+    }
+  },
+  "load": {
+    "senders": ["client-1", "client-3"],
+    "auto_start": true,
+    "count": 0,
+    "duration": "30s",
+    "inflight": 256,
+    "rate": 0,
+    "payload_size": 256
+  }
+}

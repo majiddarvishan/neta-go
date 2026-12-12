@@ -23,6 +23,9 @@ decisions: DECISION_LOG §96, §97.
 - `Server.Connection`, `Connections` (`ConnectionInfo` snapshot), `ConnectionDiagnostics`,
   `CloseConnection`, `UnbindConnection`.
 - Errors `ErrUnknownConnection`, `ErrForeignRequest`.
+- Example module `examples/cluster`: a server answering many Clients and pushing load to one
+  chosen Client, plus a Client fleet over several servers; goconfig configuration, pluggable
+  logger, high-load design and an end-to-end race test.
 
 ## v1.1.0 — 2026-12-11
 
