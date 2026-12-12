@@ -1,3 +1,5 @@
+> **RELEASE v1.2.0 IN PROGRESS (2026-12-13, DECISION_LOG §99):** PR #70 (cluster examples) squash-merged as `383ebfa`. Branch `release/v1.2.0`: VERSION, CHANGELOG, README/STATUS, release notes. Next: `make ci`, PR, squash-merge, annotated tag `v1.2.0` on the merge commit.
+
 > **CLUSTER EXAMPLES (2026-12-13, DECISION_LOG §98):** Branch `feature/cluster-examples`: `examples/cluster` (own module) with `server` and `clients` programs, goconfig config + JSON Schema, fluxlog/slog/none logger, bounded in-flight load generator, lock-free latency percentiles, live `/load/rate`. Found and fixed in the example: dropping a Response on a full outgoing queue made peers time out (5/10 e2e runs failed); handlers now retry on backpressure. e2e race x10/x30 PASS. Library unchanged.
 
 > **SERVER API WITHOUT SESSION MERGED (2026-12-11):** PR #68 squash-merged as `df96954`; tree identical to the tested `b440a1b` (clean-checkout `make ci`, race x3, V20 overlay x3, Phase Q Python PASS). No tag; the next release must be `v1.x` (§97).

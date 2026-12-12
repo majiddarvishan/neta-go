@@ -2,11 +2,12 @@
 
 Notable neta-go changes are recorded here.
 
-## Unreleased (breaking: Session removed from the Server API)
+## v1.2.0 — 2026-12-13 (breaking: Session removed from the Server API)
 
 The library has no external users yet, so this changes the Server API in place: no `/v2` module
 path, no compatibility layer. The wire format, defaults and the Client API are unchanged. Owner
-decisions: DECISION_LOG §96, §97.
+decisions: DECISION_LOG §96, §97; release §99. It is tagged `v1.2.0` and not `v2.0.0` because Go
+requires a `/v2` module path for v2+ tags (§97).
 
 ### Breaking changes (Server only)
 - Server handlers receive the Bind SystemID instead of `*Session`:
