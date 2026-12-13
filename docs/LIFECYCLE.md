@@ -41,6 +41,22 @@ A nil CompletionHandler is rejected. A successful return means **local admission
 
 `SendNoWait` admits a Stream Request without pending Response state or a Completion callback. The peer may receive it, but the sender does not track a matching Response. Successful return still means local admission only.
 
+### Refusing an incoming request when the queue is full
+
+By default, reaching the per-Session incoming Application frame-count limit closes
+the Session. With `WithRejectOverloadedRequests()`, the receiver drains the refused
+Request within the normal frame assembly deadline and does not call `OnRequest`.
+It can respond with `StatusBusy`, leaving the same connection open for later Requests,
+matching Responses and control traffic. Other capacity limits keep their usual behavior.
+
+Busy replies share the writer's Application FIFO and have a separate allowance
+of 128 header-only replies per Session, including replies the writer is sending.
+If all slots are taken, the receiver still drains and refuses the Request but
+sends no reply. A tracked sender then times out if the connection stays open.
+`SendNoWait` cannot observe either outcome. A sender can choose to retry an
+explicit `StatusBusy`; a timeout or `StatusFailed` does not prove a Request was
+never processed. The library does not automatically retry.
+
 ### Responding
 
 A Server OnRequest handler receives the original Sequence. It replies with `SendResponse(sequence, payload, status)`; the response uses that Sequence. The response payload is snapshotted before successful admission returns.

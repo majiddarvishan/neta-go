@@ -475,6 +475,15 @@ func WithMaxIncomingApplicationFrames(limit uint32) SessionOption {
 	return core.WithMaxIncomingApplicationFrames(limit)
 }
 
+// WithRejectOverloadedRequests keeps the Session open when its incoming
+// Application frame-count limit is full. A refused Request may receive
+// StatusBusy; if the bounded reply allowance is full, the sender gets no reply.
+// Enable this only for peers that understand StatusBusy. The default is to
+// close the Session on this overload. Other capacity limits are unaffected.
+func WithRejectOverloadedRequests() SessionOption {
+	return core.WithRejectOverloadedRequests()
+}
+
 // WithMaxOutgoingApplicationFrames sets the per-Session outgoing Application frame-count limit. The default is 256; the valid range is 1..1024.
 func WithMaxOutgoingApplicationFrames(limit uint32) SessionOption {
 	return core.WithMaxOutgoingApplicationFrames(limit)
@@ -647,6 +656,9 @@ const ProtocolVersionV2 = core.ProtocolVersionV2
 
 // StatusOK is the neta-cpp success status (0x00).
 const StatusOK = core.StatusOK
+
+// StatusBusy (0xFE) means an opted-in receiver did not admit the Request.
+const StatusBusy = core.StatusBusy
 
 // StatusFailed is the neta-cpp generic failure status (0xFF).
 const StatusFailed = core.StatusFailed

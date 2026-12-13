@@ -143,6 +143,7 @@ type outboundFrame struct {
 	payload            []byte
 	header             [wire.HeaderSize]byte
 	applicationCharged bool
+	busyResponse       bool
 	control            bool
 	barrier            bool
 	requestSeq         uint32
@@ -200,6 +201,7 @@ type inboundFrame struct {
 	applicationCharge     *applicationReadCharge
 	completionCharge      *completionReadCharge
 	ignoreRequest         bool
+	rejectRequest         bool
 	ignoreResponse        bool
 	completionCapacityErr bool
 }
@@ -212,6 +214,7 @@ type sessionAccounting struct {
 	retainedCompletionBytes   uint64
 	queuedIncomingBytes       uint64
 	queuedIncomingFrames      uint32
+	pendingBusyResponses      uint32 // includes replies already taken by the writer
 	outstandingRequestCredits uint32
 	admissionCount            uint32
 	resourceAccountingFailed  bool
@@ -783,12 +786,11 @@ func (s *Session) enqueueControlLocked(item *outboundFrame) error {
 	return nil
 }
 
+// reserveIncomingApplicationLocked charges a Request after the reader checks
+// the incoming frame-count limit under the same lock.
 func (s *Session) reserveIncomingApplicationLocked(frameBytes uint64) (*applicationReadCharge, error) {
 	if frameBytes == 0 {
 		return nil, ErrProtocol
-	}
-	if s.queuedIncomingFrames >= s.config.maxIncomingApplicationFrames {
-		return nil, ErrCapacity
 	}
 	nextQueueBytes, ok := checkedAddUint64(s.queuedIncomingBytes, frameBytes)
 	if !ok || nextQueueBytes > s.config.maxQueuedIncomingBytes {
@@ -802,8 +804,7 @@ func (s *Session) reserveIncomingApplicationLocked(frameBytes uint64) (*applicat
 		return nil, ErrCapacity
 	}
 	if err := s.resources.reserveApplicationFrame(frameBytes); err != nil {
-		// Incoming overload always closes only this Session; callers do not
-		// expose the Server-wide Queue Full distinction to the peer.
+		//NOTE: Shared capacity failures still close only this Session.
 		return nil, ErrCapacity
 	}
 	s.queuedIncomingBytes = nextQueueBytes
@@ -906,6 +907,40 @@ func (s *Session) enqueueApplicationLocked(item *outboundFrame) error {
 	return nil
 }
 
+// maxPendingBusyResponses caps the extra header-only replies per Session.
+// The allowance fits the default 128 outstanding Requests of a tracked sender.
+const maxPendingBusyResponses = 128
+
+// enqueueBusyResponse uses the existing writer without spending Application or
+// Control budget. The reader can keep going even when the writer is blocked.
+func (s *Session) enqueueBusyResponse(sequence uint32) error {
+	//NOTE: Stop adding replies at Unbind or Close. Drop this reply if its own allowance is full.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != SessionStateBound || s.pendingBusyResponses >= maxPendingBusyResponses {
+		return nil
+	}
+
+	//NOTE: Encode only the header, with the original Request sequence and no payload.
+	item := &outboundFrame{busyResponse: true}
+	if err := newOutboundStream(
+		item,
+		wire.CommandStreamResponse,
+		wire.CommandStatus(StatusBusy),
+		sequence,
+		nil,
+		true,
+	); err != nil {
+		return err
+	}
+
+	//NOTE: Share the Application FIFO so busy replies cannot jump ahead of admitted writes.
+	s.pendingBusyResponses++
+	s.appQueue = append(s.appQueue, item)
+	s.cond.Signal()
+	return nil
+}
+
 func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
 	if item == nil {
 		return
@@ -918,6 +953,17 @@ func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
 		}
 		return
 	}
+
+	//NOTE: Return the busy reply slot on write or discard, without changing Application counts.
+	if item.busyResponse {
+		if s.pendingBusyResponses > 0 {
+			s.pendingBusyResponses--
+		} else {
+			s.resourceAccountingFailed = true
+		}
+		return
+	}
+
 	if !item.applicationCharged {
 		return
 	}

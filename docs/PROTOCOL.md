@@ -8,7 +8,7 @@ neta-go uses a length-delimited TCP Frame with a fixed **10-byte Header** and an
 |---:|---:|---|---|
 | 0 | 4 | Length | Total Header + Body bytes (unsigned big-endian) |
 | 4 | 1 | Command | Request/Response command identifier |
-| 5 | 1 | Status | Raw status byte; `0x00` success, `0xFF` failure |
+| 5 | 1 | Status | Raw status byte; `0x00` success, `0xFF` failure, `0xFE` busy (opt-in) |
 | 6 | 4 | Sequence | Unsigned big-endian nonzero request identifier |
 | 10 | Variable | Body | Command-specific bytes |
 
@@ -46,6 +46,11 @@ The 10-byte Header, Stream, Unbind and Enquire Link encoding are identical in bo
 - The library can send an idle-only Enquire Link Request after a configured interval; `0` disables outgoing probes. A matching response is required before a separate response deadline.
 - Graceful Unbind drains admitted Application Frames and waits for the matching Unbind Response within its configured deadline.
 - Incoming Frames are checked against the fixed size bound before allocating the declared Body; separate queue and retained-byte limits may reject them earlier.
+- A receiver configured with `WithRejectOverloadedRequests()` can send a bodyless Stream
+  Response with `StatusBusy` (`0xFE`) and the original Sequence when its incoming
+  Application frame count is full. This means the Request never reached the application.
+  Bind does not negotiate this extension; enable it only for peers that understand it.
+  Generic failure (`0xFF`) does not carry this meaning.
 
 ## Security boundary
 

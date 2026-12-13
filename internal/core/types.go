@@ -34,6 +34,8 @@ const (
 const (
 	// StatusOK is the neta-cpp success status (0x00).
 	StatusOK uint8 = 0x00
+	// StatusBusy (0xFE) means an opted-in receiver did not admit the Request.
+	StatusBusy uint8 = 0xFE
 	// StatusFailed is the neta-cpp generic failure status (0xFF).
 	StatusFailed uint8 = 0xFF
 )

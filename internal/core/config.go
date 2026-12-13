@@ -81,6 +81,7 @@ type sessionConfig struct {
 	applicationConcurrency       uint32
 	completionConcurrency        uint32
 	maxIncomingApplicationFrames uint32
+	rejectOverloadedRequests     bool
 	maxOutgoingApplicationFrames uint32
 	maxOutstandingRequests       uint32
 	callbackPanicRingCapacity    uint32

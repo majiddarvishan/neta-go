@@ -410,6 +410,16 @@ func WithMaxIncomingApplicationFrames(limit uint32) SessionOption {
 	return sessionOption(func(c *sessionConfig) { c.maxIncomingApplicationFrames = limit })
 }
 
+// WithRejectOverloadedRequests keeps the Session open when its incoming
+// Application frame-count limit is full. A refused Request may receive
+// StatusBusy; if the bounded reply allowance is full, the sender gets no reply.
+// Enable this only for peers that understand StatusBusy. The default is to
+// close the Session on this overload. Other capacity limits are unaffected.
+func WithRejectOverloadedRequests() SessionOption {
+	//NOTE: Keep this behavior off unless the caller opts in for this Session.
+	return sessionOption(func(c *sessionConfig) { c.rejectOverloadedRequests = true })
+}
+
 // WithMaxOutgoingApplicationFrames sets the per-Session outgoing Application frame-count limit. The default is 256; the valid range is 1..1024.
 func WithMaxOutgoingApplicationFrames(limit uint32) SessionOption {
 	return sessionOption(func(c *sessionConfig) { c.maxOutgoingApplicationFrames = limit })
