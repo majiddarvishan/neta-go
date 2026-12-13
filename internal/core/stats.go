@@ -50,6 +50,11 @@ type ServerStats struct {
 	OwnerStats
 	BoundSessions   int
 	PreBindSessions int
+
+	// InboundFrameLimitRefusals counts valid Stream Request headers refused
+	// at the per-Session incoming frame-count limit over the Server's lifetime.
+	// It includes refusals with no busy reply and excludes other capacity limits.
+	InboundFrameLimitRefusals uint64
 }
 
 // Stats returns a snapshot of the Session's queues. It never blocks on I/O.
@@ -90,6 +95,12 @@ func (s *Server) Stats() ServerStats {
 		return ServerStats{}
 	}
 	stats := ServerStats{OwnerStats: ownerStats(s.resources, s.callbacks)}
+
+	//NOTE: Read the lifetime total separately so brief bursts and closed sessions still count.
+	if s.resources != nil {
+		stats.InboundFrameLimitRefusals = s.resources.inboundFrameLimitRefusals.Load()
+	}
+
 	s.mu.Lock()
 	stats.BoundSessions = len(s.boundIDs)
 	stats.PreBindSessions = len(s.preBind)

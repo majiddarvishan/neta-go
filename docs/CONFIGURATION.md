@@ -126,6 +126,7 @@ through a TLS proxy); plain TCP remains the default.
 | `WithApplicationCallbackConcurrency` | 1 | 1..32 concurrent Application callbacks per Session |
 | `WithCompletionCallbackConcurrency` | 1 | 1..32 concurrent Completion callbacks per Session |
 | `WithMaxIncomingApplicationFrames` | 256 | 1..1024 incoming Application frames per Session |
+| `WithRejectOverloadedRequests()` | Off | Keep the Session open when the incoming frame count is full. Enable only for peers that understand `StatusBusy`. |
 | `WithMaxOutgoingApplicationFrames` | 256 | 1..1024 outgoing Application frames per Session |
 | `WithMaxOutstandingRequestsPerSession` | 128 | 1..512 outstanding Request credits per Session |
 | `WithMaxRetainedApplicationBytesPerSession` | 16 MiB | 10 bytes..64 MiB |

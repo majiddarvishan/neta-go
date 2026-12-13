@@ -120,6 +120,9 @@ func (s *Session) Diagnostics() SessionDiagnostics
 - `Client.Stats()` / `Server.Stats()` return the owner-wide resource usage (outstanding
   Request credits, retained bytes, queued Application bytes/frames on a Server) and one
   `WorkerPoolStats` per callback pool. `ServerStats` also counts Bound and pre-Bind Sessions.
+- `ServerStats.InboundFrameLimitRefusals` counts valid Request headers refused at the
+  per-Session incoming Application frame-count limit. It includes refusals with or
+  without a busy reply and stays cumulative when a Session closes.
 - `WithClientLogger` / `WithServerLogger` accept an optional `neta.Logger`: any value with
   `Debug`, `Info`, `Warn` and `Error(msg string, args ...any)` methods (alternating key/value
   args). `*slog.Logger` satisfies it directly; other libraries (zap, zerolog, fluxlog, ...) plug
