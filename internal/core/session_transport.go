@@ -96,6 +96,9 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 	}
 
 	bodyLength := int(header.Length) - wire.HeaderSize
+	if header.Status == wire.CommandStatus(StatusBusy) && (header.Command != wire.CommandStreamResponse || bodyLength != 0) {
+		return inboundFrame{}, ErrProtocol
+	}
 	// No Bind representation has more than one BindType byte plus 20 bytes
 	// (V1 includes a terminator; V2 does not). Reject oversized Headers before
 	// reading or allocating an unauthenticated Body.
@@ -103,6 +106,7 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		return inboundFrame{}, fmt.Errorf("%w: Bind body exceeds maximum length", ErrProtocol)
 	}
 	ignoreRequest := false
+	rejectRequest := false
 	ignoreResponse := false
 	completionCapacityErr := false
 
@@ -119,10 +123,27 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 			// peer Requests are drained and ignored, not dispatched or fatal.
 			ignoreRequest = true
 		} else if boundAdmissionReady && s.handlers.onRequest != nil {
-			applicationCharge, err = s.reserveIncomingApplicationLocked(uint64(header.Length))
-			if err != nil {
-				s.mu.Unlock()
-				return inboundFrame{}, ErrCapacity
+			//NOTE: Only the per-Session frame count can refuse a Request without closing the connection.
+			if s.queuedIncomingFrames >= s.config.maxIncomingApplicationFrames {
+				//NOTE: Count valid Request headers at the admission decision, even if no busy reply can be sent.
+				if header.Sequence != 0 {
+					s.overload.InboundFrameLimitRefusals++
+					s.resources.inboundFrameLimitRefusals.Add(1)
+				}
+
+				//NOTE: Preserve the default close unless the receiver opted in.
+				if !s.config.rejectOverloadedRequests {
+					s.mu.Unlock()
+					return inboundFrame{}, ErrCapacity
+				}
+				rejectRequest = true
+			} else {
+				//NOTE: Reserve bytes before reading the body of a Request that fits in the queue.
+				applicationCharge, err = s.reserveIncomingApplicationLocked(uint64(header.Length))
+				if err != nil {
+					s.mu.Unlock()
+					return inboundFrame{}, ErrCapacity
+				}
 			}
 		} else {
 			// No Application consumer or no longer accepting Application work.
@@ -148,7 +169,8 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		return inboundFrame{}, err
 	}
 	var body []byte
-	if ignoreRequest || ignoreResponse || completionCapacityErr {
+	//NOTE: Drain a refused Request under the same deadline without keeping its body.
+	if ignoreRequest || rejectRequest || ignoreResponse || completionCapacityErr {
 		if bodyLength < 0 {
 			return inboundFrame{}, ErrProtocol
 		}
@@ -177,6 +199,7 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 		applicationCharge:     applicationCharge,
 		completionCharge:      completionCharge,
 		ignoreRequest:         ignoreRequest,
+		rejectRequest:         rejectRequest,
 		ignoreResponse:        ignoreResponse,
 		completionCapacityErr: completionCapacityErr,
 	}, nil
@@ -391,6 +414,12 @@ func (s *Session) handleBoundInboundFrame(inbound inboundFrame, role sessionRole
 		if inbound.ignoreRequest {
 			return nil
 		}
+
+		//NOTE: The reader drained this Request. Reply on this Session without dispatching a callback.
+		if inbound.rejectRequest {
+			return s.enqueueBusyResponse(frame.Header.Sequence)
+		}
+
 		s.dispatchMu.Lock()
 		s.mu.Lock()
 		currentState := s.state
@@ -654,6 +683,9 @@ func (s *Session) writerLoop() {
 
 		s.mu.Lock()
 		for _, item := range batch {
+			if item.busyResponse {
+				item.busyWritten = err == nil
+			}
 			s.releaseFrameChargeLocked(item)
 		}
 		s.activeWrite = nil

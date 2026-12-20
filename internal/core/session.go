@@ -229,7 +229,7 @@ func (s *Session) sendNoWait(payload []byte, owned bool) (uint32, error) {
 // SendResponse admits a Stream Response using the original peer Request
 // Sequence. Payload is snapshotted before the method returns successfully.
 func (s *Session) SendResponse(sequence uint32, payload []byte, status uint8) error {
-	if sequence == 0 {
+	if sequence == 0 || status == StatusBusy {
 		return ErrProtocol
 	}
 	frameBytes, err := streamFrameSize(payload)
@@ -404,6 +404,10 @@ func (s *Session) completeRequestWithCharge(sequence uint32, response Response, 
 		s.dispatchMu.Unlock()
 		charge.release()
 		return
+	}
+	if resultErr == nil && response.Status == StatusBusy {
+		s.overload.BusyResponsesReceived++
+		s.resources.busyResponsesReceived.Add(1)
 	}
 	s.settlePendingLocked(pending)
 	task := s.completionTaskWithChargeLocked(sequence, pending, response, resultErr, charge)

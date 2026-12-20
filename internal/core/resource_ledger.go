@@ -1,6 +1,9 @@
 package core
 
-import "sync"
+import (
+	"sync"
+	"sync/atomic"
+)
 
 // ownerResourceLimits are immutable admission ceilings owned by one Client or
 // Server instance. A Client has no aggregate queued-Application-frame ceiling;
@@ -31,6 +34,11 @@ type ownerResourceLedger struct {
 	mu     sync.Mutex
 	limits ownerResourceLimits
 	used   ownerResourceUsage
+
+	inboundFrameLimitRefusals atomic.Uint64
+	busyResponsesSent         atomic.Uint64
+	busyResponsesDropped      atomic.Uint64
+	busyResponsesReceived     atomic.Uint64
 }
 
 func newClientResourceLedger(config ownerConfig) *ownerResourceLedger {

@@ -1937,3 +1937,11 @@ Task list: `.claude/context/structure-cleanup.md`; canonical status: STRUCT-* in
 
 **Unchanged:** `v1.1.0`, `v1.0.1`, `v1.0.0`, `v1.0.0-rc.1` are not moved or deleted. No SLA/baseline; Performance Gate stays DISABLED; Phase Q packages stay OPEN.
 
+
+## 100. Overload handling and connection fencing (2026-12-20)
+
+Owner requested the reviewed neta-go improvements and a single branch, with no legacy Server API requirement. Base: `ee3db60` (alavi on top of v1.2.0). Keep overload rejection opt-in and bounded. Reserve 0xFE for a bodyless transport refusal, prohibit application emission, and expose counters on both roles. Retain the SystemID server API; provide a connection-specific operation for work that must never follow a reconnect. No automatic retries, protocol negotiation changes, release authorization or performance claims.
+
+## 101. Publish v1.3.0 and consolidate branches (2026-12-20)
+
+Owner approved publishing the reviewed changes in §100, merging the alavi work into main, keeping only main after verification, and moving the downstream Go consumer to a release pin. Use the existing protected-branch PR, verify the resulting tree against the locally qualified head, then publish the annotated v1.3.0 tag. Earlier tags are immutable. No performance qualification or production activation is implied.

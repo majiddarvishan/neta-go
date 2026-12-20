@@ -143,6 +143,8 @@ type outboundFrame struct {
 	payload            []byte
 	header             [wire.HeaderSize]byte
 	applicationCharged bool
+	busyResponse       bool
+	busyWritten        bool
 	control            bool
 	barrier            bool
 	requestSeq         uint32
@@ -200,18 +202,21 @@ type inboundFrame struct {
 	applicationCharge     *applicationReadCharge
 	completionCharge      *completionReadCharge
 	ignoreRequest         bool
+	rejectRequest         bool
 	ignoreResponse        bool
 	completionCapacityErr bool
 }
 
 // sessionAccounting holds the Session's share of queue and owner budgets.
 type sessionAccounting struct {
+	overload                  OverloadStats
 	queuedAppBytes            uint64
 	queuedAppFrames           uint32
 	retainedApplicationBytes  uint64
 	retainedCompletionBytes   uint64
 	queuedIncomingBytes       uint64
 	queuedIncomingFrames      uint32
+	pendingBusyResponses      uint32 // includes replies already taken by the writer
 	outstandingRequestCredits uint32
 	admissionCount            uint32
 	resourceAccountingFailed  bool
@@ -783,12 +788,11 @@ func (s *Session) enqueueControlLocked(item *outboundFrame) error {
 	return nil
 }
 
+// reserveIncomingApplicationLocked charges a Request after the reader checks
+// the incoming frame-count limit under the same lock.
 func (s *Session) reserveIncomingApplicationLocked(frameBytes uint64) (*applicationReadCharge, error) {
 	if frameBytes == 0 {
 		return nil, ErrProtocol
-	}
-	if s.queuedIncomingFrames >= s.config.maxIncomingApplicationFrames {
-		return nil, ErrCapacity
 	}
 	nextQueueBytes, ok := checkedAddUint64(s.queuedIncomingBytes, frameBytes)
 	if !ok || nextQueueBytes > s.config.maxQueuedIncomingBytes {
@@ -802,8 +806,7 @@ func (s *Session) reserveIncomingApplicationLocked(frameBytes uint64) (*applicat
 		return nil, ErrCapacity
 	}
 	if err := s.resources.reserveApplicationFrame(frameBytes); err != nil {
-		// Incoming overload always closes only this Session; callers do not
-		// expose the Server-wide Queue Full distinction to the peer.
+		//NOTE: Shared capacity failures still close only this Session.
 		return nil, ErrCapacity
 	}
 	s.queuedIncomingBytes = nextQueueBytes
@@ -901,9 +904,52 @@ func (s *Session) enqueueApplicationLocked(item *outboundFrame) error {
 	if item == nil || item.control || len(item.bytes) == 0 || !item.applicationCharged {
 		return ErrProtocol
 	}
+	s.appendApplicationLocked(item)
+	return nil
+}
+
+// Normal frames and transport refusals share one FIFO but have separate budgets.
+func (s *Session) appendApplicationLocked(item *outboundFrame) {
 	s.appQueue = append(s.appQueue, item)
 	s.cond.Signal()
+}
+
+// maxPendingBusyResponses caps the extra header-only replies per Session.
+// The allowance fits the default 128 outstanding Requests of a tracked sender.
+const maxPendingBusyResponses = 128
+
+// enqueueBusyResponse uses the existing writer without spending Application or
+// Control budget. The reader can keep going even when the writer is blocked.
+func (s *Session) enqueueBusyResponse(sequence uint32) error {
+	//NOTE: Stop adding replies at Unbind or Close. Drop this reply if its own allowance is full.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state != SessionStateBound || s.pendingBusyResponses >= maxPendingBusyResponses {
+		s.dropBusyLocked()
+		return nil
+	}
+
+	//NOTE: Encode only the header, with the original Request sequence and no payload.
+	item := &outboundFrame{busyResponse: true}
+	if err := newOutboundStream(
+		item,
+		wire.CommandStreamResponse,
+		wire.CommandStatus(StatusBusy),
+		sequence,
+		nil,
+		true,
+	); err != nil {
+		return err
+	}
+
+	s.pendingBusyResponses++
+	s.appendApplicationLocked(item)
 	return nil
+}
+
+func (s *Session) dropBusyLocked() {
+	s.overload.BusyResponsesDropped++
+	s.resources.busyResponsesDropped.Add(1)
 }
 
 func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
@@ -918,6 +964,23 @@ func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
 		}
 		return
 	}
+
+	//NOTE: Return the busy reply slot on write or discard, without changing Application counts.
+	if item.busyResponse {
+		if s.pendingBusyResponses > 0 {
+			s.pendingBusyResponses--
+			if item.busyWritten {
+				s.overload.BusyResponsesSent++
+				s.resources.busyResponsesSent.Add(1)
+			} else {
+				s.dropBusyLocked()
+			}
+		} else {
+			s.resourceAccountingFailed = true
+		}
+		return
+	}
+
 	if !item.applicationCharged {
 		return
 	}

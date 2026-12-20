@@ -48,6 +48,34 @@ func (s *Server) connectionFor(systemID string) (*Session, error) {
 	return session, nil
 }
 
+// ConnectionRef identifies exactly one Server connection. It is comparable,
+// local to this process and not a SystemID, network identity or wire token.
+type ConnectionRef struct{ origin *Session }
+
+// Connection returns the source connection of a Server request, or the zero
+// reference for a Client request. Retain the reference, not the request payload.
+func (r Request) Connection() ConnectionRef { return ConnectionRef{origin: r.origin} }
+
+// Bound reports whether the connection is still live. It is not a reservation.
+func (c ConnectionRef) Bound() bool {
+	return c.origin != nil && c.origin.State() == SessionStateBound
+}
+
+// SendRequest targets the same connection even if its SystemID has since rebound.
+func (c ConnectionRef) SendRequest(payload []byte, completion CompletionHandler) (uint32, error) {
+	if c.origin == nil {
+		return 0, ErrUnknownConnection
+	}
+	return c.origin.SendRequest(payload, completion)
+}
+
+// Close closes only the referenced connection. The zero reference is a no-op.
+func (c ConnectionRef) Close() {
+	if c.origin != nil {
+		c.origin.Close()
+	}
+}
+
 // SendRequest sends a Request to the Bound connection identified by systemID.
 // Like Client.SendRequest, success confirms local queue admission only; the
 // terminal result is delivered to completion. It returns ErrUnknownConnection
