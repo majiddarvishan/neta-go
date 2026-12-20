@@ -50,7 +50,10 @@ The 10-byte Header, Stream, Unbind and Enquire Link encoding are identical in bo
   Response with `StatusBusy` (`0xFE`) and the original Sequence when its incoming
   Application frame count is full. This means the Request never reached the application.
   Bind does not negotiate this extension; enable it only for peers that understand it.
-  Generic failure (`0xFF`) does not carry this meaning.
+  `StatusBusy` is reserved: both public `SendResponse` paths return `ErrProtocol`
+  for it. On input it is valid only on a header-only Stream Response. Neither
+  this check nor a matching Sequence authenticates a peer. Generic failure
+  (`0xFF`) does not carry this meaning.
 
 ## Security boundary
 

@@ -96,6 +96,9 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 	}
 
 	bodyLength := int(header.Length) - wire.HeaderSize
+	if header.Status == wire.CommandStatus(StatusBusy) && (header.Command != wire.CommandStreamResponse || bodyLength != 0) {
+		return inboundFrame{}, ErrProtocol
+	}
 	// No Bind representation has more than one BindType byte plus 20 bytes
 	// (V1 includes a terminator; V2 does not). Reject oversized Headers before
 	// reading or allocating an unauthenticated Body.
@@ -123,7 +126,8 @@ func (s *Session) readFrame() (result inboundFrame, readErr error) {
 			//NOTE: Only the per-Session frame count can refuse a Request without closing the connection.
 			if s.queuedIncomingFrames >= s.config.maxIncomingApplicationFrames {
 				//NOTE: Count valid Request headers at the admission decision, even if no busy reply can be sent.
-				if role == sessionRoleServer && header.Sequence != 0 {
+				if header.Sequence != 0 {
+					s.overload.InboundFrameLimitRefusals++
 					s.resources.inboundFrameLimitRefusals.Add(1)
 				}
 
@@ -679,6 +683,9 @@ func (s *Session) writerLoop() {
 
 		s.mu.Lock()
 		for _, item := range batch {
+			if item.busyResponse {
+				item.busyWritten = err == nil
+			}
 			s.releaseFrameChargeLocked(item)
 		}
 		s.activeWrite = nil

@@ -2,6 +2,13 @@
 
 Notable neta-go changes are recorded here.
 
+## v1.3.0 — 2026-12-20
+
+- Opt-in bounded overload refusals on both roles. `0xFE` is reserved for
+  bodyless transport Busy replies, not application use. No automatic replay.
+- Session and lifetime overload counters. `Request.Connection()` pins Server
+  pushes and closes to the original connection across SystemID reuse.
+
 ## v1.2.0 — 2026-12-13 (breaking: Session removed from the Server API)
 
 The library has no external users yet, so this changes the Server API in place: no `/v2` module

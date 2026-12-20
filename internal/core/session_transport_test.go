@@ -316,6 +316,9 @@ func TestSessionBusyReplyAllowance(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the stalled writer blocked progress in the reader")
 	}
+	if got := server.Stats().BusyResponsesDropped; got != 1 {
+		t.Fatalf("busy replies dropped = %d, want 1", got)
+	}
 	if got := server.Stats().InboundFrameLimitRefusals; got != 129 {
 		t.Fatalf("inbound frame-limit refusals = %d; want 129, including the dropped reply", got)
 	}

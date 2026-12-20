@@ -53,9 +53,9 @@ Busy replies share the writer's Application FIFO and have a separate allowance
 of 128 header-only replies per Session, including replies the writer is sending.
 If all slots are taken, the receiver still drains and refuses the Request but
 sends no reply. A tracked sender then times out if the connection stays open.
-`SendNoWait` cannot observe either outcome. A sender can choose to retry an
-explicit `StatusBusy`; a timeout or `StatusFailed` does not prove a Request was
-never processed. The library does not automatically retry.
+`SendNoWait` cannot observe either outcome. Only the transport may emit `StatusBusy`. Applications must validate peer
+support and their own retry contract. Neither a timeout nor `StatusFailed`
+proves a Request was never processed. The library does not automatically retry.
 
 ### Responding
 

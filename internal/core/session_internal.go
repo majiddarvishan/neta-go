@@ -144,6 +144,7 @@ type outboundFrame struct {
 	header             [wire.HeaderSize]byte
 	applicationCharged bool
 	busyResponse       bool
+	busyWritten        bool
 	control            bool
 	barrier            bool
 	requestSeq         uint32
@@ -208,6 +209,7 @@ type inboundFrame struct {
 
 // sessionAccounting holds the Session's share of queue and owner budgets.
 type sessionAccounting struct {
+	overload                  OverloadStats
 	queuedAppBytes            uint64
 	queuedAppFrames           uint32
 	retainedApplicationBytes  uint64
@@ -902,9 +904,14 @@ func (s *Session) enqueueApplicationLocked(item *outboundFrame) error {
 	if item == nil || item.control || len(item.bytes) == 0 || !item.applicationCharged {
 		return ErrProtocol
 	}
+	s.appendApplicationLocked(item)
+	return nil
+}
+
+// Normal frames and transport refusals share one FIFO but have separate budgets.
+func (s *Session) appendApplicationLocked(item *outboundFrame) {
 	s.appQueue = append(s.appQueue, item)
 	s.cond.Signal()
-	return nil
 }
 
 // maxPendingBusyResponses caps the extra header-only replies per Session.
@@ -918,6 +925,7 @@ func (s *Session) enqueueBusyResponse(sequence uint32) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.state != SessionStateBound || s.pendingBusyResponses >= maxPendingBusyResponses {
+		s.dropBusyLocked()
 		return nil
 	}
 
@@ -934,11 +942,14 @@ func (s *Session) enqueueBusyResponse(sequence uint32) error {
 		return err
 	}
 
-	//NOTE: Share the Application FIFO so busy replies cannot jump ahead of admitted writes.
 	s.pendingBusyResponses++
-	s.appQueue = append(s.appQueue, item)
-	s.cond.Signal()
+	s.appendApplicationLocked(item)
 	return nil
+}
+
+func (s *Session) dropBusyLocked() {
+	s.overload.BusyResponsesDropped++
+	s.resources.busyResponsesDropped.Add(1)
 }
 
 func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
@@ -958,6 +969,12 @@ func (s *Session) releaseFrameChargeLocked(item *outboundFrame) {
 	if item.busyResponse {
 		if s.pendingBusyResponses > 0 {
 			s.pendingBusyResponses--
+			if item.busyWritten {
+				s.overload.BusyResponsesSent++
+				s.resources.busyResponsesSent.Add(1)
+			} else {
+				s.dropBusyLocked()
+			}
 		} else {
 			s.resourceAccountingFailed = true
 		}

@@ -580,6 +580,10 @@ type ServerCloseHandler = core.ServerCloseHandler
 // ConnectionInfo is a read-only snapshot of one Bound connection.
 type ConnectionInfo = core.ConnectionInfo
 
+// ConnectionRef identifies exactly one Server connection. It is comparable,
+// local to this process and not a SystemID, network identity or wire token.
+type ConnectionRef = core.ConnectionRef
+
 // ---- session_internal.go ----
 
 // Session owns exactly one Reader and one serialized Writer for one TCP
@@ -631,6 +635,9 @@ type ClientStats = core.ClientStats
 
 // ServerStats is a snapshot of a Server.
 type ServerStats = core.ServerStats
+
+// OverloadStats counts per-session events or lifetime totals for a Client or Server.
+type OverloadStats = core.OverloadStats
 
 // ---- types.go ----
 

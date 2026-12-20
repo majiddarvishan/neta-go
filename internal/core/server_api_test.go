@@ -197,6 +197,16 @@ func TestServerSendResponseNeverCrossesReconnect(t *testing.T) {
 	if current.Sequence != old.Sequence {
 		t.Fatalf("test precondition: sequences differ (%d, %d)", old.Sequence, current.Sequence)
 	}
+	if old.Connection() == current.Connection() || old.Connection().Bound() || !current.Connection().Bound() {
+		t.Fatal("reconnect did not replace the connection reference")
+	}
+	if _, err := old.Connection().SendRequest([]byte("stale"), func(Response, error) {}); err == nil {
+		t.Fatal("stale connection sent to the replacement")
+	}
+	old.Connection().Close()
+	if err := server.SendResponse(current, nil, StatusBusy); !errors.Is(err, ErrProtocol) {
+		t.Fatalf("manual Server busy response: %v", err)
+	}
 	if err := server.SendResponse(old, []byte("stale"), StatusOK); err == nil {
 		t.Fatal("SendResponse for a closed connection succeeded")
 	}

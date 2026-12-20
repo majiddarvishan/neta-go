@@ -35,7 +35,10 @@ type ownerResourceLedger struct {
 	limits ownerResourceLimits
 	used   ownerResourceUsage
 
-	inboundFrameLimitRefusals atomic.Uint64 // server lifetime total, independent of Session teardown
+	inboundFrameLimitRefusals atomic.Uint64
+	busyResponsesSent         atomic.Uint64
+	busyResponsesDropped      atomic.Uint64
+	busyResponsesReceived     atomic.Uint64
 }
 
 func newClientResourceLedger(config ownerConfig) *ownerResourceLedger {

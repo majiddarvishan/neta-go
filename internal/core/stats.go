@@ -3,6 +3,7 @@ package core
 // SessionStats is a point-in-time snapshot of one Session's queues. Fields are
 // read under the Session lock, so they are mutually consistent.
 type SessionStats struct {
+	OverloadStats
 	State                SessionState
 	PendingRequests      int    // admitted Requests awaiting a Response or timeout
 	QueuedOutboundFrames uint32 // Application frames waiting for the writer
@@ -26,6 +27,7 @@ type WorkerPoolStats struct {
 // Client or Server. Queued Application counters are only tracked by a Server
 // (its aggregate budget); they stay zero for a Client.
 type OwnerStats struct {
+	OverloadStats
 	OutstandingRequests      uint32
 	RetainedApplicationBytes uint64
 	RetainedCompletionBytes  uint64
@@ -50,11 +52,14 @@ type ServerStats struct {
 	OwnerStats
 	BoundSessions   int
 	PreBindSessions int
+}
 
-	// InboundFrameLimitRefusals counts valid Stream Request headers refused
-	// at the per-Session incoming frame-count limit over the Server's lifetime.
-	// It includes refusals with no busy reply and excludes other capacity limits.
-	InboundFrameLimitRefusals uint64
+// OverloadStats counts per-session events or lifetime totals for a Client or Server.
+type OverloadStats struct {
+	InboundFrameLimitRefusals uint64 // valid request headers over the frame count, including default closes
+	BusyResponsesSent         uint64 // completed local writes, not peer receipts
+	BusyResponsesDropped      uint64 // drained refusals without a confirmed local write
+	BusyResponsesReceived     uint64 // matched completions only
 }
 
 // Stats returns a snapshot of the Session's queues. It never blocks on I/O.
@@ -65,6 +70,7 @@ func (s *Session) Stats() SessionStats {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return SessionStats{
+		OverloadStats:        s.overload,
 		State:                s.state,
 		PendingRequests:      len(s.pending),
 		QueuedOutboundFrames: s.queuedAppFrames,
@@ -96,11 +102,6 @@ func (s *Server) Stats() ServerStats {
 	}
 	stats := ServerStats{OwnerStats: ownerStats(s.resources, s.callbacks)}
 
-	//NOTE: Read the lifetime total separately so brief bursts and closed sessions still count.
-	if s.resources != nil {
-		stats.InboundFrameLimitRefusals = s.resources.inboundFrameLimitRefusals.Load()
-	}
-
 	s.mu.Lock()
 	stats.BoundSessions = len(s.boundIDs)
 	stats.PreBindSessions = len(s.preBind)
@@ -117,6 +118,12 @@ func ownerStats(resources *ownerResourceLedger, callbacks *ownerCallbackDispatch
 		QueuedApplicationBytes:   used.queuedApplicationBytes,
 		QueuedApplicationFrames:  used.queuedApplicationFrames,
 		OnCloseEventCredits:      used.onCloseEventCredits,
+	}
+	if resources != nil {
+		stats.InboundFrameLimitRefusals = resources.inboundFrameLimitRefusals.Load()
+		stats.BusyResponsesSent = resources.busyResponsesSent.Load()
+		stats.BusyResponsesDropped = resources.busyResponsesDropped.Load()
+		stats.BusyResponsesReceived = resources.busyResponsesReceived.Load()
 	}
 	if callbacks != nil {
 		stats.ApplicationWorkers = poolStats(callbacks.application)

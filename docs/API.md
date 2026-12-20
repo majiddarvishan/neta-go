@@ -120,9 +120,12 @@ func (s *Session) Diagnostics() SessionDiagnostics
 - `Client.Stats()` / `Server.Stats()` return the owner-wide resource usage (outstanding
   Request credits, retained bytes, queued Application bytes/frames on a Server) and one
   `WorkerPoolStats` per callback pool. `ServerStats` also counts Bound and pre-Bind Sessions.
-- `ServerStats.InboundFrameLimitRefusals` counts valid Request headers refused at the
-  per-Session incoming Application frame-count limit. It includes refusals with or
-  without a busy reply and stays cumulative when a Session closes.
+- Session, Client and Server stats expose `InboundFrameLimitRefusals` (including
+  default closes), `BusyResponsesSent` (successful local batch write),
+  `BusyResponsesDropped` (drained but no confirmed write, including a full allowance,
+  shutdown or write failure), and `BusyResponsesReceived` (matched completions).
+  Client and Server totals survive session teardown. These are transport events,
+  not delivery receipts. The refusal count can include incomplete bodies.
 - `WithClientLogger` / `WithServerLogger` accept an optional `neta.Logger`: any value with
   `Debug`, `Info`, `Warn` and `Error(msg string, args ...any)` methods (alternating key/value
   args). `*slog.Logger` satisfies it directly; other libraries (zap, zerolog, fluxlog, ...) plug
@@ -154,3 +157,13 @@ at human time scales (for example once per second), not per message.
 - `BindValidator`: `func(BindInfo) error`.
 
 See [Configuration](CONFIGURATION.md) for every Functional Option and its default/range, and [Lifecycle](LIFECYCLE.md) for callback, ownership, timeout and shutdown semantics.
+
+### Pinning a Server push to a connection
+
+After validating a request (for example an application HELLO), retain
+`ref := req.Connection()` rather than the payload. Compare subsequent requests'
+references for equality. `ref.SendRequest(payload, completion)` and `ref.Close()`
+can never affect a replacement connection with the same SystemID. `ref.Bound()`
+is a snapshot; always handle the send error. Release references on disconnect.
+Use `server.SendResponse(req, payload, status)` for a reply. SystemID sends
+are for work that intentionally targets the current connection.

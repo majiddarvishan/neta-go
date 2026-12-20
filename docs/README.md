@@ -2,6 +2,8 @@
 
 Use this directory for the **current public contracts** and release/qualification status. Engineering snapshots and historical decisions are retained separately under [`.codex/`](../.codex/README.md).
 
+[v1.3.0 release notes](releases/RELEASE_V1.3.0_NOTES.md) · overload handling and reconnect-safe Server push.
+
 ## Use the library
 
 - [Quick start and overview](../README.md#quick-start)
