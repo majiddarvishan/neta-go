@@ -1,0 +1,418 @@
+<!doctype html><html dir="rtl" lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>بازبینی مستقل neta-go | نسخهٔ ۱٫۳٫۰</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:82px}body{margin:0;background:#f4f6f9;color:#152841;font:15px/2 Tahoma,"Segoe UI",sans-serif;--muted:#52647c;--line:#dde5ef;--sea:#006b65;--ink:#112844}a{color:inherit;text-decoration:none}h1,h2,h3,p{margin:0}bdi,code,pre,.mono{font-family:Consolas,"DejaVu Sans Mono",monospace;direction:ltr;unicode-bidi:isolate}bdi,code{font-size:.9em}button,input{font:inherit;color:inherit}button,.btn{cursor:pointer;border:1px solid var(--line);background:white;padding:6px 14px;border-radius:10px;font-size:13px;font-weight:bold}button:hover,.btn:hover{border-color:var(--sea);color:var(--sea)}:focus-visible{outline:3px solid #129f93;outline-offset:3px}.wrap{width:min(1120px,93%);margin:auto}header{background:#0b1c33;color:white;position:relative;overflow:hidden}header:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 12% 40%,#114b596e,transparent 58%),linear-gradient(90deg,#f9ffff07 1px,transparent 1px),linear-gradient(#f9ffff07 1px,transparent 1px);background-size:auto,42px 42px,42px 42px;mask-image:linear-gradient(to right,#000,transparent)}header .wrap{position:relative}.mast,.row,nav .wrap,.tools,.filebar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.mast{padding:21px 0;border-bottom:1px solid #ffffff24;color:#c3d5eb;font-size:13px}.brand{display:flex;align-items:center;gap:12px;color:#76e4cf;font:bold 20px Consolas,monospace}.hero{display:grid;grid-template-columns:1.55fr 1fr;gap:5%;align-items:center;padding:44px 0 42px}.hero h1{font-size:clamp(28px,3.8vw,46px);line-height:1.65;letter-spacing:-1.6px}.hero p{color:#d1deee;font-size:16px;margin:12px 0 20px;max-width:620px}.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:7px;line-height:2.1;padding:1px 9px;white-space:nowrap}.hero .tag{background:#ffcf8e1c;color:#ffcf8e;border:1px solid #ffcf8e50}.hero .mono{font-size:13px;color:#83dfd5}.trace{background:#09172b80;border:1px solid #92ced93d;border-radius:20px;padding:15px 19px}.trace svg{display:block;width:100%;height:auto}.metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:17px 0 24px;border-top:1px solid #ffffff28}.metric{border-inline-end:1px solid #ffffff28;text-align:center}.metric:last-child{border:0}.metric strong{font-size:29px;display:block;line-height:1.5;color:#95efe1}.metric:first-child strong{color:#ffb79f}.metric span{color:#ccd7e6;font-size:13px}nav{background:#fff;position:sticky;top:0;box-shadow:0 3px 20px #132e4a0b;z-index:5;border-bottom:1px solid var(--line)}nav .wrap{min-height:60px;flex-wrap:nowrap;overflow-x:auto;gap:22px}nav a{font-size:14px;white-space:nowrap;font-weight:bold;color:var(--muted)}nav a:hover,nav a.active{color:var(--sea)}nav button{white-space:nowrap;margin-inline-start:auto}section{margin:43px 0}h2{font-size:24px;line-height:1.65;letter-spacing:-.7px;margin-bottom:16px;display:flex;align-items:center;gap:10px}h2:before{content:attr(data-n);font:700 14px Consolas,monospace;color:#007a71;background:#d6f1ec;border-radius:8px;padding:8px}h3{font-size:17px;color:var(--ink)}p{color:#3a4e66}p+p{margin-top:9px}.grid,.pair,.flow{display:grid;gap:16px}.grid{grid-template-columns:repeat(3,1fr)}.pair{grid-template-columns:1fr 1fr}.box,.finding,.evidence{border:1px solid var(--line);background:white;border-radius:16px;padding:22px;box-shadow:0 4px 12px #16345004;min-width:0}.box h3{margin-bottom:7px}.box p,.note,.fine{font-size:14px}.note{margin:16px 0;padding:16px 20px;background:#e6f4f2;border-inline-start:4px solid #10897e;border-radius:10px;color:#154e51}.flow{grid-template-columns:repeat(4,1fr);margin:16px 0;gap:24px}.step{position:relative;color:#e8f4fd;background:#142e4b;padding:15px 18px;border-radius:12px}.step bdi{font-size:14px;color:#71e1cf;display:block;font-weight:bold}.step span{font-size:13px;line-height:1.8;display:block}.step:not(:last-child):after{position:absolute;content:'←';left:-20px;top:calc(50% - 17px);color:#00867c;font-size:19px}.matrix{overflow:auto;border:1px solid var(--line);border-radius:14px;background:white}table{border-collapse:collapse;width:100%;font-size:14px;text-align:right}th{background:#e8eef5;font-size:13px;color:#334d69}th,td{padding:12px 16px;vertical-align:top}tr+tr td{border-top:1px solid #e8edf4}td:first-child{font-weight:bold;white-space:nowrap}td bdi{overflow-wrap:anywhere}.tools{margin:18px 0}.tools>div{display:flex;flex-wrap:wrap;gap:5px}.tools button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}input{max-width:100%;background:#fff;border:1px solid #cfd9e4;border-radius:10px;padding:6px 12px;font-size:14px}.fine,small{color:var(--muted)}.finding,.evidence{margin:11px 0;padding:0;overflow:hidden}.finding{--tone:#b3491a;--tint:#fff2dc;border-inline-start:4px solid var(--tone)}.finding.high{--tone:#b13247;--tint:#ffe9ed}.finding.info{--tone:#286aa4;--tint:#e7f2ff}.finding .tag{color:var(--tone);background:var(--tint)}summary{cursor:pointer;list-style:none;padding:17px 20px;display:flex;align-items:center;gap:12px}summary::-webkit-details-marker{display:none}summary:after{content:'＋';color:#617691;margin-inline-start:auto;font-size:20px}details[open]>summary:after{content:'−'}summary:hover{background:#f9fbfd}summary strong{line-height:1.85;font-size:16px}summary .mono{font-weight:bold;color:#667991;font-size:13px}.inside{border-top:1px solid #e8edf3;padding:18px 22px 22px}.inside h3{font-size:14px;color:var(--sea);margin:10px 0 2px}.inside p{font-size:14px}.inside .pair{gap:26px}.impact{font-weight:bold}.signal,pre{background:#10263e;color:#b9f4e8;border-radius:9px;padding:12px 16px;font:13px/1.8 Consolas,monospace;direction:ltr;text-align:left;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:14px 0 4px}.signal{color:#b2e9fe}.refs{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;direction:ltr}.refs code,.refs a{color:#436180;background:#f0f4f9;font:12px/1.8 Consolas,monospace;border-radius:5px;padding:3px 7px;overflow-wrap:anywhere;max-width:100%}.refs a{background:#dff5ee;color:#006756}.refs a:hover{text-decoration:underline}.good{color:#076858;font-weight:bold}.meters{margin-top:14px;display:grid;gap:10px}.meter{font-size:13px;display:grid;grid-template-columns:140px 1fr 54px;gap:8px;align-items:center;direction:ltr}.meter span{background:#e5eaf2;border-radius:8px;height:9px;overflow:hidden}.meter i{height:100%;display:block;background:linear-gradient(90deg,#0d736e,#22b7a3)}.evidence pre{margin:0;max-height:430px;border-radius:0;font-size:12px;white-space:pre}.evidence .filebar{background:#e9f1f7;padding:8px 18px}.filebar code{font-size:12px}.box ul{margin:8px 0 0;padding-right:19px;color:#3a4e66;font-size:14px}.box li+li{margin-top:7px}.num{font:bold 20px Consolas,monospace;color:#048777;display:block;margin-bottom:10px}footer{background:var(--ink);color:#c8d6e8;padding:22px 0;font-size:12px}footer bdi{overflow-wrap:anywhere}.onlyprint{display:none}
+@media(max-width:850px){.hero,.grid,.pair{grid-template-columns:1fr}.hero{gap:22px;padding:24px 0}.trace{width:min(420px,100%);margin:auto}.flow{grid-template-columns:1fr 1fr}.step:nth-child(2):after{display:none}.inside .pair{gap:0}nav .wrap{gap:16px}.metrics{grid-template-columns:repeat(2,1fr);row-gap:16px}.metric:nth-child(even){border:0}summary{flex-wrap:wrap;gap:7px;padding:14px}summary strong{order:4;flex-basis:100%}summary:after{line-height:1}.inside,.box{padding:15px}h2{font-size:21px}th,td{padding:10px;font-size:13px}.matrix table{min-width:580px}.mast{gap:5px}.hero p{font-size:15px}.meter{grid-template-columns:116px 1fr 46px;font-size:12px}.tools input{width:100%}.tools button{padding:5px 10px}.step{padding:12px}.hero h1{letter-spacing:-1px}}
+@media(max-width:460px){.flow{grid-template-columns:1fr;gap:8px}.step:after{display:none}.mast{font-size:11px}.trace{padding:8px}.hero .row{gap:8px}.hero .mono{font-size:12px}.metric span{font-size:12px}.metric strong{font-size:24px}.box{padding:14px}body{font-size:14px}}
+@media print{@page{size:A4;margin:13mm}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}body{background:white;font-size:11pt}.wrap{width:100%}nav,.tools,.evidence,button,#count,summary:after{display:none!important}.onlyprint{display:block}.hero{grid-template-columns:1.5fr 1fr;padding:16px 0}.hero h1{font-size:25px}.hero p,.box p,.inside p,td,th{font-size:10pt}.pair{grid-template-columns:1fr 1fr}.grid{grid-template-columns:repeat(3,1fr)}.box,.inside,summary{padding:11px}.matrix{overflow:visible}.matrix table{min-width:0}.metrics{grid-template-columns:repeat(4,1fr)}.metric strong{font-size:20px}section{margin:20px 0}.finding,.box,.note,tr,.flow,header{break-inside:avoid}h2,h3{break-after:avoid}.finding[hidden]{display:block}.trace{padding:4px}pre,.signal{font-size:9pt;white-space:pre-wrap;overflow:visible}.refs code,.refs a{font-size:8pt}.fine,small{font-size:9pt}}</style></head>
+<body><header id="top"><div class="wrap"><div class="mast"><div class="brand" dir="ltr"><svg width="35" height="28" viewBox="0 0 35 28" aria-hidden="true"><path d="M3 19 13 8 22 19 32 8" stroke="#77e6ce" stroke-width="3" fill="none"/><g fill="#e1fff8"><circle cx="4" cy="19" r="3.5"/><circle cx="13" cy="8" r="3.5"/><circle cx="22" cy="19" r="3.5"/><circle cx="31" cy="8" r="3.5"/></g></svg>neta-go</div><span>بازبینی مستقل کد و رفتار &nbsp; / &nbsp; ۲۱ دسامبر ۲۰۲۶</span></div>
+<div class="hero"><div><h1>وقتی اتصال بسته می‌شود،<br>چه کاری باقی می‌ماند؟</h1><p>برای سرویس‌های Go که روی یک اتصال پایدار TCP پیام ردوبدل می‌کنند، هستهٔ این کتابخانه انتخاب معقولی است. پیش از اتکا به آن در خاموشی حساس، سه رفتار را اصلاح می‌کردم. پایان Bind می‌تواند قفل شود، انتظار برای callbackها گاهی زود تمام می‌شود و رخداد بسته‌شدن ممکن است شناسهٔ یک اتصال زنده را داشته باشد.</p><div class="row"><span class="tag">پیشنهاد برای استقرار حساس • ابتدا اصلاح سه مورد مهم</span><span class="mono">main / v1.3.0 / 4ac9974</span></div></div>
+<div class="trace"><svg viewBox="0 0 370 267" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="تبادل نمونهٔ برقراری نشست، درخواست، پاسخ و قطع عادی اتصال" direction="ltr" font-family="Consolas,monospace" font-size="12" text-anchor="middle" fill="#dbeaf8"><defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 6 3 0 6Z" fill="#67d6c6"/></marker></defs>
+<g fill="#163952" stroke="#5fcab777"><rect x="3" y="6" width="90" height="30" rx="8"/><rect x="277" y="6" width="90" height="30" rx="8"/></g><text x="48" y="26">CLIENT</text><text x="322" y="26">SERVER</text><path d="M48 36V256M322 36V256" stroke="#8fb8d5" stroke-dasharray="3 5"/>
+<g transform="translate(0 66)"><text x="185" y="-7">Bind · V2</text><path d="M48 0H320" stroke="#67d6c6" stroke-width="1.6" marker-end="url(#arrow)"/><circle cx="48" cy="0" r="3.5" fill="#9aeada"/></g><g transform="translate(0 101)"><text x="185" y="-7">Bind OK</text><path d="M322 0H50" stroke="#67d6c6" stroke-width="1.6" marker-end="url(#arrow)"/><circle cx="322" cy="0" r="3.5" fill="#9aeada"/></g><g transform="translate(0 136)"><text x="185" y="-7">Request · 42</text><path d="M48 0H320" stroke="#67d6c6" stroke-width="1.6" marker-end="url(#arrow)"/><circle cx="48" cy="0" r="3.5" fill="#9aeada"/></g><g transform="translate(0 171)"><text x="185" y="-7">Response · 42</text><path d="M322 0H50" stroke="#67d6c6" stroke-width="1.6" marker-end="url(#arrow)"/><circle cx="322" cy="0" r="3.5" fill="#9aeada"/></g><g transform="translate(0 206)"><text x="185" y="-7">Unbind</text><path d="M48 0H320" stroke="#67d6c6" stroke-width="1.6" marker-end="url(#arrow)"/><circle cx="48" cy="0" r="3.5" fill="#9aeada"/></g><g transform="translate(0 241)"><text x="185" y="-7">Unbind OK</text><path d="M322 0H50" stroke="#67d6c6" stroke-width="1.6" marker-end="url(#arrow)"/><circle cx="322" cy="0" r="3.5" fill="#9aeada"/></g></svg></div></div>
+<div class="metrics"><div class="metric"><strong>۳</strong><span>یافته با اولویت زیاد</span></div><div class="metric"><strong>۴</strong><span>یافته با اولویت متوسط</span></div><div class="metric"><strong>۱۰</strong><span>آزمایش تکمیلی</span></div><div class="metric"><strong>۸۵٫۱٪</strong><span>پوشش دستورات هسته</span></div></div></div></header>
+<nav><div class="wrap"><a href="#overview">کارکرد</a><a href="#issues">یافته‌ها</a><a href="#design">نظر طراحی</a><a href="#roadmap">اولویت اصلاح</a><a href="#tests">نتایج آزمون</a><a href="#repro">بازتولید</a><button onclick="window.print()">چاپ / PDF</button></div></nav>
+<main class="wrap"><section id="overview"><h2 data-n="01">این کتابخانه چه مسئله‌ای را حل می‌کند؟</h2>
+<div class="box"><p>TCP جریانی از بایت‌ها در اختیار برنامه می‌گذارد. برای نمونه، اگر چند درخواست پشت سر هم ارسال شوند و پاسخ سوم زودتر برسد، برنامه باید هم مرز پیام‌ها را پیدا کند و هم پاسخ را به درخواست سوم برساند. <bdi>neta-go</bdi> این دو کار را با قاب‌بندی پیام و شمارهٔ توالی در هر نشست انجام می‌دهد. همچنین صف‌ها، مهلت‌ها و اجرای توابع برنامه را مدیریت می‌کند.</p><p>در حالت دوطرفه، هر دو سمت می‌توانند درخواست را آغاز کنند. برنامه محتوای پیام را به‌صورت بایت می‌دهد و خودش دربارهٔ قالب داده، ثبت پایدار، معنای موفقیت و تکرار عملیات تصمیم می‌گیرد. پس از اتصال مجدد، کتابخانه پیام‌های قبلی را بازپخش نمی‌کند.</p></div>
+<div class="flow"><div class="step"><bdi>01 / Bind</bdi><span>کلاینت نوع ارتباط و SystemID را می‌فرستد. سرور ظرفیت و تکراری‌نبودن شناسه را بررسی می‌کند.</span></div><div class="step"><bdi>02 / Admit</bdi><span>پیش از ورود به صف، ظرفیت بایت، تعداد پیام و اعتبار درخواست بررسی می‌شود.</span></div><div class="step"><bdi>03 / Transfer</bdi><span>نویسنده قاب‌ها را گروهی می‌فرستد. خواننده پاسخ را با Sequence همان نشست تطبیق می‌دهد.</span></div><div class="step"><bdi>04 / Complete</bdi><span>نتیجه، خطا یا پایان مهلت از مسیر Completion به برنامه تحویل می‌شود.</span></div></div>
+<div class="grid"><article class="box"><h3>قاب‌بندی و نسخه</h3><p>سرآیند ۱۰ بایتی، طول، فرمان، وضعیت و شمارهٔ توالی را حمل می‌کند. سقف کل قاب یک مگابایت دودویی است. در Bind نسخهٔ اول، شناسه تا ۱۹ بایت و خاتمهٔ صفر دارد. در نسخهٔ دوم، سقف ۲۰ بایت و بدون آن خاتمه است.</p><div class="refs"><code>internal/wire/frame.go:11–29</code><code>internal/wire/pdu.go:90–165</code></div></article>
+<article class="box"><h3>مدیریت هم‌زمانی</h3><p>هر نشست سه حلقهٔ خواندن، نوشتن و کنترل دارد. برای کل Client یا Server سه گروه مجزا کار برنامه، نتیجهٔ درخواست و رخداد بسته‌شدن را اجرا می‌کنند. حد پیش‌فرض هم‌زمانی کار برنامه و نتیجه، در هر نشست برای هر گروه یک است.</p><div class="refs"><code>session_internal.go:488–501</code><code>worker_scheduler.go:17–34</code></div></article>
+<article class="box"><h3>فشار بار و حافظه</h3><p>در حالت پیش‌فرض، هر نشست برای هر جهت ۲۵۶ قاب برنامه و ۴ MiB صف دارد. حداکثر ۱۲۸ درخواست باز و ۱۶ MiB برای هر گروه از داده‌های برنامه و پاسخ نگه می‌دارد. این حدود اندازهٔ کل حافظهٔ فرایند را تعیین نمی‌کنند.</p><div class="refs"><code>config.go:26–43, 143–164</code><code>resource_ledger.go:149–181</code></div></article></div>
+<div class="note"><strong>سه معنای متفاوت موفقیت</strong> &nbsp; بازگشت موفق <bdi>SendNoWait</bdi> پذیرش در صف محلی است. برای <bdi>Request</bdi> علاوه بر خطا، <bdi>Response.Status</bdi> را هم بررسی کنید. اگر نتیجهٔ تجاری مهم است، طرف مقابل باید پس از انجام کار پاسخ بدهد. رسیدن به مهلت، سرنوشت عملیات را معلوم نمی‌کند.</div>
+<div class="matrix"><table><thead><tr><th>تصمیم در برنامه</th><th>انتخاب مناسب</th><th>نکتهٔ عملی</th></tr></thead><tbody>
+<tr><td>پاسخ به درخواست</td><td><bdi>server.SendResponse(req, …)</bdi></td><td>اصل درخواست، اتصال مبدأ را نگه می‌دارد. تنها شمارهٔ توالی برای تشخیص اتصال کافی نیست.</td></tr>
+<tr><td>ارسال به همان اتصال</td><td><bdi>req.Connection().SendRequest(…)</bdi></td><td>با اتصال دوبارهٔ همان شناسه، پیام قدیمی به نشست جایگزین منتقل نمی‌شود.</td></tr>
+<tr><td>ارسال به اتصال فعلی</td><td><bdi>server.SendRequest(systemID, …)</bdi></td><td>وقتی منظور خود شناسه است و تغییر نشست مجاز است، مسیریابی با شناسه درست است.</td></tr>
+<tr><td>رد درخواست در ازدحام</td><td><bdi>WithRejectOverloadedRequests()</bdi></td><td>فقط پرشدن تعداد قاب ورودی همان نشست را پوشش می‌دهد. با پرشدن سهمیهٔ ۱۲۸ پاسخ Busy، ممکن است پاسخی نرسد. این قابلیت نیازمند توافق دو سمت است.</td></tr>
+</tbody></table></div></section>
+<section id="issues"><h2 data-n="02">یافته‌های فنی و شواهد</h2><p>شدت‌ها برآورد من از اثر خطا بر برنامهٔ استفاده‌کننده‌اند. هفت یافتهٔ اول به اصلاح کد یا قرارداد API نیاز دارند. مورد هشتم محدودیت تحویل یک‌طرفه است. برای هر مورد، سناریو، علت، محل کد و معیار پذیرش را آورده‌ام.</p>
+<div class="tools"><div id="filters"><button aria-pressed="true">همه</button><button aria-pressed="false">زیاد</button><button aria-pressed="false">متوسط</button><button aria-pressed="false">قرارداد</button></div><input id="q" type="search" aria-label="جست‌وجو در یافته‌ها" placeholder="جست‌وجوی عنوان، تابع یا فایل…"><button id="expand">باز کردن همه</button></div><div class="fine" id="count" aria-live="polite"></div><details class="finding high" data-level="زیاد" id="n1" open><summary><span class="mono">N01</span><span class="tag">زیاد</span><strong>تداخل پایان <bdi>Bind</bdi> با <bdi>Stop</bdi> می‌تواند کلاینت را برای همیشه معطل کند</strong></summary><div class="inside"><p class="impact">هنگام خاموش‌کردن سرویس، ممکن است نه <bdi>Connect</bdi> تمام شود و نه <bdi>Stop.</bdi> کوتاه‌کردن مهلت به‌تنهایی این قفل را باز نمی‌کند.</p><div class="signal">markBound → clientSessionBound → Close → beginClose → dispatchMu.Lock</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>در تست داخلی، انتشار نشست را درست پیش از بررسی وضعیت کلاینت متوقف کردم، <bdi>Stop</bdi> را اجرا کردم و سپس انتشار را ادامه دادم. پس از ۱۵۰ میلی‌ثانیه مسیر هنوز مسدود بود. رد پشته نشان می‌دهد همان <bdi>goroutine</bdi> در <bdi>beginClose</bdi> برای گرفتن قفل خودش منتظر است. این آزمایش ترتیب رخدادها را کنترل می‌کند و فراوانی طبیعی آن را اندازه نمی‌گیرد.</p><h3>علت در کد</h3><p><bdi>markBound</bdi> با <bdi>dispatchMu</bdi> وارد <bdi>onBoundInternal</bdi> می‌شود. وقتی <bdi>stopped</bdi> فعال شده، <bdi>clientSessionBound</bdi> همان‌جا <bdi>Close</bdi> را صدا می‌زند. <bdi>beginClose</bdi> دوباره <bdi>dispatchMu</bdi> را می‌خواهد. در اتصال واقعی <bdi>waitBound</bdi> نیز ممکن است پس از مشاهدهٔ <bdi>Bound</bdi> منتظر بسته‌شدن کانال <bdi>bound</bdi> بماند و <bdi>Stop</bdi> منتظر <bdi>connectDone</bdi> است.</p></div><div><h3>پیشنهاد اصلاح</h3><p>تابع ثبت نشست نتیجهٔ پذیرش را برگرداند. در صورت رد، ابتدا قفل آزاد شود، سپس نشست بدون انتشار موفقیت بسته شود. مسیر لغو <bdi>waitBound</bdi> باید پایان ناموفق را هم ببیند.</p><h3>معیار پذیرش</h3><p>با توقف در دو طرف نقطهٔ ثبت، هر دو تابع تمام شوند، <bdi>OnBound</bdi> برای نشست ردشده اجرا نشود و هیچ <bdi>goroutine</bdi> منتظر قفل نماند.</p></div></div><div class="refs"><code title="internal/core/session_internal.go">session_internal.go:583-612</code><code title="internal/core/session_internal.go">session_internal.go:1060-1067</code><code title="internal/core/session_internal.go">session_internal.go:519-536</code><code title="internal/core/client_connect.go">client_connect.go:168-170</code><code title="internal/core/client_connect.go">client_connect.go:234-241</code><code title="internal/core/client_lifecycle.go">client_lifecycle.go:96-121</code><a href="#src1">TestAuditBindStop</a></div></div></details><details class="finding high" data-level="زیاد" id="n2" ><summary><span class="mono">N02</span><span class="tag">زیاد</span><strong><bdi>WaitCallbacks</bdi> می‌تواند پیش از اجرای آخرین <bdi>callback</bdi> برگردد</strong></summary><div class="inside"><p class="impact">اگر برنامه پس از <bdi>Stop</bdi> و <bdi>WaitCallbacks</bdi> خارج شود، ممکن است ثبت رخداد پایانی یا آزادسازی منابع در <bdi>OnClose</bdi> انجام نشود.</p><div class="signal">Stop = nil  ·  WaitCallbacks = nil  →  OnClose</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>در آزمایش اول <bdi>worker</bdi> کار را از صف آماده برداشت ولی هنوز برای شروع مجوز نگرفته بود. در آزمایش دوم بین بسته‌شدن <bdi>Done</bdi> و افزودن <bdi>OnClose</bdi> به صف مکث ایجاد کردم. در هر دو حالت <bdi>WaitCallbacks</bdi> مقدار <bdi>nil</bdi> داد و کار بعد از بازگشت آن اجرا شد. فقط آزمایش دوم به‌طور خاص ترتیب <bdi>Stop</bdi> و سپس <bdi>WaitCallbacks</bdi> را می‌سنجد.</p><h3>علت در کد</h3><p><bdi>idle</bdi> فقط <bdi>readyCount</bdi> و <bdi>activeCallbacks</bdi> را بررسی می‌کند. در فاصلهٔ <bdi>dispatching</bdi> هر دو صفر می‌شوند. از طرف دیگر <bdi>finishClose</bdi> اول <bdi>Done</bdi> را می‌بندد و بعد <bdi>OnClose</bdi> را تحویل می‌دهد. بررسی جداگانهٔ سه صف این دو شکاف را نمی‌پوشاند.</p></div><div><h3>پیشنهاد اصلاح</h3><p>در سطح مالک، شمارنده‌ای برای کارهای پذیرفته‌شده تا پایان یا لغو داشته باشید. مسئولیت <bdi>OnClose</bdi> پیش از انتشار <bdi>Done</bdi> ثبت شود. پس از <bdi>Stop</bdi>، پایان تولید کار و صفرشدن شمارنده هر دو شرط بازگشت باشند.</p><h3>معیار پذیرش</h3><p>هنگام مکث در هر دو نقطه، انتظار کوتاه به خطای <bdi>context</bdi> برسد. پس از آزادسازی، انتظار بعدی فقط بعد از پایان <bdi>callback</bdi> موفق شود.</p></div></div><div class="refs"><code title="internal/core/callback_wait.go">callback_wait.go:9-41</code><code title="internal/core/callback_wait.go">callback_wait.go:44-61</code><code title="internal/core/worker_scheduler.go">worker_scheduler.go:359-365</code><code title="internal/core/worker_scheduler.go">worker_scheduler.go:431-439</code><code title="internal/core/worker_scheduler.go">worker_scheduler.go:482-496</code><code title="internal/core/session_internal.go">session_internal.go:1145-1163</code><code title="docs/LIFECYCLE.md">docs/LIFECYCLE.md:111</code><a href="#src1">TestAuditDispatchGap</a><a href="#src1">TestAuditCloseGap</a></div></div></details><details class="finding high" data-level="زیاد" id="n3" ><summary><span class="mono">N03</span><span class="tag">زیاد</span><strong>رد اتصال تکراری، رخداد بسته‌شدن با شناسهٔ اتصال زنده تولید می‌کند</strong></summary><div class="inside"><p class="impact">برنامه‌ای که با دریافت <bdi>OnClose</bdi> ورودی مربوط به <bdi>SystemID</bdi> را پاک می‌کند، ممکن است وضعیت کاربر متصل را اشتباهی حذف کند. خود کتابخانه اتصال اصلی را حفظ می‌کند.</p><div class="signal">rejected OnClose id="east"  ·  original still bound=true</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>با دو کلاینت محلی با شناسهٔ <bdi>east</bdi>، اتصال دوم با <bdi>ErrBindRejected</bdi> رد شد. در <bdi>OnClose</bdi> همان <bdi>east</bdi> دریافت شد و در همان زمان <bdi>Connection</bdi> برای اتصال اول هنوز موفق بود. توضیح عمومی <bdi>API</bdi> برای اتصال‌هایی که <bdi>Bind</bdi> را کامل نکرده‌اند شناسهٔ خالی وعده می‌دهد.</p><h3>علت در کد</h3><p>سرور پیش از تعیین نتیجهٔ نوشتن پاسخ <bdi>Bind</bdi>، شناسهٔ پیشنهادی را در <bdi>Session</bdi> قرار می‌دهد. آداپتور <bdi>OnClose</bdi> مستقیماً <bdi>SystemID</bdi> همان نشست را می‌خواند. شناسهٔ پیشنهادی و شناسهٔ پذیرفته‌شده از هم تفکیک نشده‌اند.</p></div><div><h3>پیشنهاد اصلاح</h3><p>شناسهٔ عمومی را فقط هنگام پذیرش موفق منتشر کنید. شناسهٔ پیشنهادی را برای عیب‌یابی جدا نگه دارید. برای رخدادهای دیررسِ اتصال موفق قبلی نیز یک شناسهٔ نسل یا مرجع اتصال در <bdi>API</bdi> رخدادها در نظر بگیرید.</p><h3>معیار پذیرش</h3><p>برای <bdi>Bind</bdi> ناموفق، شناسهٔ عمومی خالی باشد. ارسال به اتصال اول همچنان کار کند و بسته‌شدن واقعی آن دقیقاً یک رویداد با <bdi>east</bdi> بدهد.</p></div></div><div class="refs"><code title="neta.go">neta.go:574-578</code><code title="internal/core/server_lifecycle.go">server_lifecycle.go:375-380</code><code title="internal/core/session_transport.go">session_transport.go:327-364</code><code title="internal/core/options.go">options.go:215-219</code><code title="internal/core/server_lifecycle.go">server_lifecycle.go:421-432</code><a href="#src2">TestAuditDuplicateClose</a></div></div></details><details class="finding med" data-level="متوسط" id="n4" ><summary><span class="mono">N04</span><span class="tag">متوسط</span><strong>فراخوانی <bdi>Request</bdi> از داخل <bdi>Completion</bdi> همان نشست راه پاسخ را می‌بندد</strong></summary><div class="inside"><p class="impact">در تنظیم پیش‌فرض، درخواست تو‌در‌تو به پایان مهلت می‌رسد. با <bdi>context</bdi> بدون مهلت می‌تواند برای همیشه منتظر بماند. این محدودیت طراحی <bdi>API</bdi> است و با الگوی استفادهٔ برنامه فعال می‌شود.</p><div class="signal">outer Completion → Request → inner Completion → context deadline exceeded</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>روی <bdi>TCP</bdi> محلی، داخل <bdi>Completion</bdi> درخواست اول، <bdi>Request</bdi> دوم را با مهلت ۳۰۰ میلی‌ثانیه اجرا کردم. سرور هر دو <bdi>SendResponse</bdi> را با موفقیت در صف پذیرفت. فراخوانی دوم با <bdi>context</bdi> <bdi>deadline</bdi> <bdi>exceeded</bdi> برگشت. آزمایش زمان دقیق رسیدن بایت‌ها به کلاینت را اندازه نمی‌گیرد.</p><h3>علت در کد</h3><p><bdi>Request</bdi> نتیجه را از یک <bdi>Completion</bdi> داخلی می‌گیرد. سقف پیش‌فرض <bdi>Completion</bdi> برای هر نشست یک است. کار اول همان مجوزی را نگه داشته که نتیجهٔ کار دوم، حتی در مسیر <bdi>timeout</bdi>، برای تحویل لازم دارد.</p></div><div><h3>پیشنهاد اصلاح</h3><p>فعلاً از <bdi>SendRequest</bdi> غیرهم‌زمان استفاده کنید و از <bdi>callback</bdi> برگردید. در کتابخانه مسیر تحویل نتیجهٔ هم‌زمان را با یک کانال بافرشده از صف <bdi>callback</bdi> کاربر جدا کنید. بالا بردن سقف، مشکل را فقط به عمق بیشتری منتقل می‌کند.</p><h3>معیار پذیرش</h3><p>دو درخواست متوالی از همین الگو با سقف یک پاسخ بگیرند. لغو <bdi>context</bdi> و بسته‌شدن نشست هم اعتبار درخواست را فقط یک بار آزاد کند.</p></div></div><div class="refs"><code title="internal/core/session.go">session.go:39-65</code><code title="internal/core/session.go">session.go:412-419</code><code title="internal/core/session_internal.go">session_internal.go:79-86</code><code title="internal/core/config.go">config.go:155-156</code><code title="internal/core/worker_scheduler.go">worker_scheduler.go:209-215</code><code title="internal/core/worker_scheduler.go">worker_scheduler.go:257-269</code><a href="#src1">TestAuditNested</a></div></div></details><details class="finding med" data-level="متوسط" id="n5" ><summary><span class="mono">N05</span><span class="tag">متوسط</span><strong>اتصال خودکار خطای دائمی <bdi>Dial</bdi> را هم دوباره امتحان می‌کند</strong></summary><div class="inside"><p class="impact">خطای ثابت آدرس یا تنظیمات <bdi>Dialer</bdi> می‌تواند حتی پس از بازگشت خطا به فراخواننده، تلاش‌های پس‌زمینه را ادامه دهد. این رفتار با فعال‌کردن <bdi>AutoReconnect</bdi> رخ می‌دهد.</p><div class="signal">net.AddrError → second Dial</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>یک <bdi>Dialer</bdi> محلی خطای ثابت <bdi>net.AddrError</bdi> برای درگاه نامعتبر برگرداند. بدون هیچ تغییر تنظیمی، تماس دوم انجام شد. تست پس از مشاهدهٔ آن <bdi>Stop</bdi> را اجرا می‌کند.</p><h3>علت در کد</h3><p><bdi>connectAttempt</bdi> برای هر <bdi>dialErr</bdi> مقدار <bdi>retryable</bdi> را <bdi>true</bdi> می‌دهد. تأخیر تصادفی و سقف ۳۰ ثانیه‌ای تعداد تلاش‌ها را محدود نمی‌کنند. سند چرخهٔ عمر تلاش مجدد را به خطاهای گذرا نسبت می‌دهد.</p></div><div><h3>پیشنهاد اصلاح</h3><p>خطاهای قطعی آدرس را پیش از شروع <bdi>supervisor</bdi> جدا کنید. برای <bdi>Dialer</bdi> سفارشی امکان تعیین سیاست <bdi>retry</bdi> بدهید. رفتار خطاهای ناشناخته را صریح مستند کنید.</p><h3>معیار پذیرش</h3><p>آدرس نامعتبر فقط یک تماس ایجاد کند. برای قطعی گذرا، بازیابی اتصال همچنان انجام شود و هیچ پیام پذیرفته‌شده‌ای خودکار بازفرستاده نشود.</p></div></div><div class="refs"><code title="internal/core/client_connect.go">client_connect.go:53-59</code><code title="internal/core/client_connect.go">client_connect.go:151-162</code><code title="internal/core/client_connect.go">client_connect.go:350-376</code><code title="internal/core/client_connect.go">client_connect.go:456-461</code><code title="docs/LIFECYCLE.md">docs/LIFECYCLE.md:103</code><a href="#src2">TestAuditPermanentDial</a></div></div></details><details class="finding med" data-level="متوسط" id="n6" ><summary><span class="mono">N06</span><span class="tag">متوسط</span><strong>طبقه‌بندی خطا به محل کشف آن وابسته است</strong></summary><div class="inside"><p class="impact">مصرف‌کننده ممکن است با <bdi>errors.Is</bdi> علت را تشخیص ندهد و کتابخانه یک خطای پروتکل را قطعی گذرای شبکه محسوب کند.</p><div class="signal">read: wire: frame exceeds 1 MiB maximum  ·  retry=true</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>دو تست واحد مسیر تصمیم‌گیری را جدا کردند. خطای اندازه از لایهٔ <bdi>wire</bdi> پس از <bdi>failRead</bdi> با هیچ‌یک از <bdi>ErrFrameTooLarge</bdi> و <bdi>ErrProtocol</bdi> عمومی تطبیق نداشت. خطای <bdi>ErrProtocol</bdi> در پوشش <bdi>read</bdi> هم قابل تلاش مجدد تشخیص داده شد. این تست‌ها به اتصال واقعی یا ارسال فریم معیوب متکی نیستند.</p><h3>علت در کد</h3><p><bdi>ParseHeader</bdi> خطای داخلی می‌دهد. <bdi>failRead</bdi> آن را با نام عملیات <bdi>read</bdi> می‌پوشاند و تابع تصمیم‌گیری مجدد عمدتاً نام عملیات را ملاک قرار می‌دهد. در مقابل خطایی که در <bdi>handleInboundFrame</bdi> به دست می‌آید مستقیم به <bdi>beginClose</bdi> می‌رود.</p></div><div><h3>پیشنهاد اصلاح</h3><p>در مرز <bdi>wire</bdi> و <bdi>core</bdi> خطاها را به دستهٔ عمومی تبدیل و علت اصلی را حفظ کنید. خطاهای قطعی پروتکل را قبل از بررسی نام عملیات جدا کنید.</p><h3>معیار پذیرش</h3><p>برای یک دستهٔ خطا، خروجی <bdi>errors.Is</bdi> و تصمیم اتصال مجدد مستقل از مرحلهٔ کشف یکسان باشد. قطع عادی جریان ورودی همچنان سیاست قبلی خود را داشته باشد.</p></div></div><div class="refs"><code title="internal/wire/frame.go">internal/wire/frame.go:79-98</code><code title="internal/core/session_transport.go">session_transport.go:14-31</code><code title="internal/core/session_transport.go">session_transport.go:86-100</code><code title="internal/core/session_internal.go">session_internal.go:1166-1177</code><code title="internal/core/client_connect.go">client_connect.go:285-303</code><code title="docs/LIFECYCLE.md">docs/LIFECYCLE.md:128-136</code><a href="#src1">TestAuditRetry</a><a href="#src1">TestAuditReadCategory</a></div></div></details><details class="finding med" data-level="متوسط" id="n7" ><summary><span class="mono">N07</span><span class="tag">متوسط</span><strong>انتظار بین دو <bdi>Accept</bdi> به توقف سرور واکنش نشان نمی‌دهد</strong></summary><div class="inside"><p class="impact">ضرب‌الاجل کوتاه خاموشی حتی بدون نشست فعال هم ممکن است رعایت نشود. در صورت خطاهای پیاپی، زمان انتظار این مسیر تا یک ثانیه می‌رسد.</p><div class="signal">ctx = 20 ms  ·  elapsed ≈ 310 ms</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>با <bdi>Listener</bdi> آزمایشی که <bdi>ECONNABORTED</bdi> برمی‌گرداند، در هفتمین خطا <bdi>Stop</bdi> را با مهلت ۲۰ میلی‌ثانیه فراخواندم. در پنج اجرای دارای <bdi>race</bdi> <bdi>detector</bdi>، زمان بازگشت حدود ۳۱۰ میلی‌ثانیه بود. این عدد مربوط به همین سناریوی ساختگی است.</p><h3>علت در کد</h3><p><bdi>acceptLoop</bdi> پس از خطای موقت فقط منتظر <bdi>timer.C</bdi> می‌ماند. <bdi>Stop</bdi> ابتدا منتظر <bdi>acceptDone</bdi> می‌شود و بعد به بخش بررسی <bdi>context</bdi> می‌رسد. بستن <bdi>Listener</bdi> زمان‌سنج را بیدار نمی‌کند.</p></div><div><h3>پیشنهاد اصلاح</h3><p>یک کانال توقف برای حلقهٔ پذیرش داشته باشید و در کنار زمان‌سنج آن را بررسی کنید. انتشار توقف باید پیش از انتظار برای <bdi>acceptDone</bdi> باشد.</p><h3>معیار پذیرش</h3><p>با خاموشی در هر مرحله از تأخیر، حلقه فوراً بیدار شود. پس از <bdi>Stop</bdi> هیچ <bdi>Accept</bdi> جدیدی آغاز نشود و نشست‌های موجود طبق مهلت تعیین‌شده بسته شوند.</p></div></div><div class="refs"><code title="internal/core/server_lifecycle.go">server_lifecycle.go:146-164</code><code title="internal/core/server_lifecycle.go">server_lifecycle.go:252-265</code><code title="internal/core/server_lifecycle.go">server_lifecycle.go:468-479</code><code title="internal/core/server_lifecycle.go">server_lifecycle.go:509-518</code><a href="#src1">TestAuditBackoff</a></div></div></details><details class="finding info" data-level="قرارداد" id="n8" ><summary><span class="mono">N08</span><span class="tag">قرارداد</span><strong>توقف موفق، اجرای تمام پیام‌های یک‌طرفه را تضمین نمی‌کند</strong></summary><div class="inside"><p class="impact">اگر پیام برای کسب‌وکار مهم است، اتکا به <bdi>SendNoWait</bdi> و سپس <bdi>Stop</bdi> کافی نیست. این مشاهده با معنای مستند پذیرش محلی سازگار است و آن را باگ تحویل حساب نکرده‌ام.</p><div class="signal">Stop=&lt;nil&gt;  ·  handled=1/2</div><div class="pair"><div><h3>چگونه بازتولید شد؟</h3><p>اجرای اولین <bdi>handler</bdi> را نگه داشتم، پیام دوم را فرستادم و کلاینت را با <bdi>Stop</bdi> بستم. فقط یکی از دو پیام وارد <bdi>handler</bdi> شد. سپس <bdi>handler</bdi> را آزاد کردم و منتظر پایان کار سرور ماندم.</p><h3>علت در کد</h3><p><bdi>Unbind</bdi> خروجی پذیرفته‌شده را تخلیه می‌کند. پس از نوشتن پاسخ <bdi>Unbind</bdi>، <bdi>beginClose</bdi> حتی برای بستن عادی هم کارهای <bdi>Application</bdi> شروع‌نشده را لغو می‌کند. <bdi>WaitCallbacks</bdi> کار لغوشده را برنمی‌گرداند.</p></div><div><h3>پیشنهاد اصلاح</h3><p>برای عملیات مهم، پاسخ را بعد از ثبت نتیجهٔ کسب‌وکار بدهید. اگر تکرار مجاز است، شناسهٔ یکتای عملیات و جلوگیری از پردازش دوباره را در برنامه پیاده کنید. برای پیام‌های قابل چشم‌پوشی همین رفتار را مستند کنید.</p><h3>معیار پذیرش</h3><p>یک تست قرارداد، تحویل یک‌طرفه را از عملیات دارای تأیید جدا کند. تست پیوست عمداً انتظار قوی‌ترِ اجرای هر دو پیام را می‌سنجد و شکست آن در قرارداد فعلی قابل انتظار است.</p></div></div><div class="refs"><code title="internal/core/session_transport.go">session_transport.go:506-536</code><code title="internal/core/session_internal.go">session_internal.go:1118-1123</code><code title="internal/core/worker_scheduler.go">worker_scheduler.go:416-430</code><code title="docs/PROTOCOL.md">docs/PROTOCOL.md:34-44</code><a href="#src2">TestAuditOneWayDrain</a></div></div></details><p class="fine">نام فایل‌های بدون پوشه در یافته‌ها به <bdi>internal/core/</bdi> اشاره دارد. فایل <bdi>neta.go</bdi> در ریشه است. شمارهٔ خطوط مربوط به همان commit ثبت‌شده در انتهای گزارش است.</p></section>
+<section id="design"><h2 data-n="03">اگر امروز طراحی را شروع می‌کردم</h2>
+<div class="pair"><article class="box"><h3>چه چیزهایی را نگه می‌داشتم؟</h3><ul><li>یک خواننده و یک نویسنده برای هر اتصال، یک نسخهٔ ثابت روی هر نشست و شمارهٔ توالی محلی. این ترکیب پیگیری ترتیب و مالکیت داده را ساده می‌کند.</li><li>کنترل هم‌زمان تعداد و بایت، با سقف مشترک روی مالک. محدودیت تعداد به‌تنهایی جلوی تجمع پیام‌های بزرگ را نمی‌گیرد.</li><li>جدایی مسیر اجرای برنامه از پردازش پاسخ و بسته‌شدن. آزمون‌های <bdi>TestClientRefusesOnlyOverflow</bdi> و <bdi>TestServerSendResponseNeverCrossesReconnect</bdi> رفتار دو قابلیت مهم نسخهٔ جدید را بررسی می‌کنند.</li><li>خودداری از بازپخش خودکار پس از اتصال مجدد. تصمیم تکرار باید با توجه به معنای عملیات گرفته شود.</li></ul></article>
+<article class="box"><h3>چه چیزهایی را تغییر می‌دادم؟</h3><ul><li>مالکیت تغییر وضعیت نشست را در یک مسیر مشخص می‌گذاشتم. ابتدا تصمیم ثبت یا رد گرفته شود و سپس بیرون از قفل، بستن اتصال یا اعلان به کد دیگر انجام شود.</li><li>برای هر عملیات سه نقطهٔ قابل آزمون تعریف می‌کردم. چه زمانی پذیرفته شد، چه زمانی نتیجه‌اش قطعی شد و چه زمانی کار برنامه تمام شد. اکنون فاصلهٔ این نقاط برای فراخواننده دشوار است.</li><li>برای رخدادهای ورود و خروج هم شناسهٔ نسل اتصال می‌دادم. حتی با رفع شناسهٔ اشتباهِ Bind ردشده، ممکن است اعلان دیرهنگام نشست قدیمی پس از ورود نشست جدید برسد.</li><li>تا اندازه‌گیری روی بار واقعی، گروه‌بندی نوشتن و زمان‌سنج‌ها را بازنویسی نمی‌کردم. ابتدا رفتار توقف را قابل پیش‌بینی می‌کردم.</li></ul></article></div>
+<div class="note"><strong>تصمیم استفاده</strong> &nbsp; برای ارتباط مستقیم و طولانی‌مدتِ دو سرویس با نیاز به سازگاری با NETA، ادامهٔ همین مسیر را پیشنهاد می‌کنم. اگر نیاز اصلی ذخیرهٔ پیام در زمان قطع ارتباط، پخش به چند مصرف‌کننده یا بازیابی پس از خرابی است، باید آن قابلیت را در لایه‌ای پایدار طراحی کرد. افزودن تدریجی چنین مسئولیت‌هایی به Session، آزمون چرخهٔ عمر را دشوارتر می‌کند.</div>
+<article class="box"><h3>دو اصلاح کوچک اما مؤثر در راهنمای استفاده</h3><p>در خط ۶۲ سند <bdi>docs/LIFECYCLE.md</bdi> برای پاسخ سرور فقط شمارهٔ توالی آمده است. API واقعی در <bdi>server_api.go:136</bdi> خود درخواست را می‌گیرد. همچنین همان سند در خطوط ۳ و ۱۵۳ از وضعیت قدیمی مجوز انتشار صحبت می‌کند، در حالی که برچسب محلی <bdi>v1.3.0</bdi> روی همین کد است. وضعیت انتشار و تأیید عملکرد را در دو بخش مستقل به‌روز کنید.</p>
+<pre>func onRequest(systemID string, req neta.Request) {
+    if err := server.SendResponse(req, req.Payload, neta.StatusOK); err != nil {
+        log.Printf("reply failed for %s / %d: %v", systemID, req.Sequence, err)
+    }
+}</pre><p class="fine">نمونهٔ کوتاه برای نمایش امضای تابع است و فرض می‌کند متغیر server قبلاً مقداردهی شده است.</p></article></section>
+<section id="roadmap"><h2 data-n="04">ترتیب پیشنهادی اصلاح</h2><div class="grid">
+<article class="box"><span class="num">01 / N01–N03</span><h3>پیش از استقرار حساس</h3><p>قفل پایان Bind، تخلیهٔ callbackها و هویت رخداد OnClose را با تست‌های کنترل‌شده تثبیت کنید. سپس توقف هم‌زمان با Connect و اتصال دوباره با شناسهٔ یکسان را در حلقهٔ تکرار بیازمایید.</p></article>
+<article class="box"><span class="num">02 / N04–N07</span><h3>در اصلاح بعدی API و اجرا</h3><p>تحویل نتیجهٔ هم‌زمان، دسته‌بندی خطاها و قطع انتظار Accept را اصلاح کنید. آزمون‌های مثبت قطع گذرا و بازیابی موفق را کنار آزمون‌های منفی نگه دارید.</p></article>
+<article class="box"><span class="num">03 / N08 + QA</span><h3>پیش از تعهد به ظرفیت</h3><p>معنای تحویل را با مصرف‌کنندگان توافق کنید. در بار نماینده، تأخیر صدک ۹۹، عمق صف، نرخ Busy و timeout، حافظهٔ نگه‌داشته‌شده و مدت توقف را با مصرف‌کنندهٔ کند و قطع‌و‌وصل بسنجید.</p></article></div></section>
+<section id="tests"><h2 data-n="05">چه چیزهایی اجرا شد؟</h2><p>کد روی شاخهٔ <bdi>main</bdi> با برچسب محلی <bdi>v1.3.0</bdi> بررسی شد. برای آزمون‌ها از کپی <bdi>git archive HEAD</bdi> در WSL و برای آزمایش‌های تکمیلی از کپی جداگانهٔ هسته استفاده کردم. محیط اجرا <bdi>Go 1.27.1 · Linux/amd64 · Ubuntu 22.04</bdi> بود.</p>
+<div class="matrix" style="margin-top:16px"><table><thead><tr><th>بررسی</th><th>نتیجه</th><th>دامنهٔ شواهد</th></tr></thead><tbody>
+<tr><td><bdi>go vet ./...</bdi></td><td class="good">موفق</td><td>تحلیل ایستای ماژول اصلی</td></tr>
+<tr><td><bdi>go test -count=1 -coverprofile=base.out ./...</bdi></td><td class="good">موفق</td><td>اجرای بدون استفاده از نتیجهٔ قبلی تست‌ها، پوشش کل ۷۲٫۳٪</td></tr>
+<tr><td><bdi>go test -race -count=1 ./...</bdi></td><td class="good">موفق</td><td>در تست‌های اصلی رقابت داده گزارش نشد. بن‌بست و جابه‌جایی ترتیب رخدادها همچنان ممکن است.</td></tr>
+<tr><td><bdi>make smoke</bdi></td><td class="good">موفق</td><td>ساخت نمونه‌ها، تبادل درخواست و پاسخ، پیام یک‌طرفه و توقف عادی روی loopback</td></tr>
+<tr><td><bdi>make wire-compat</bdi></td><td class="good">موفق</td><td>مقایسه با داده‌های مرجع Pinex C++ 1.5.0 و تست کدک Go. کامپایلر C++ دربارهٔ پارامتر استفاده‌نشده و خواندن احتمالی خارج از محدوده در مولد نمونه هشدار داد. تبادل زنده با همتای C++ بررسی نشد.</td></tr>
+<tr><td>ماژول‌های مستقل نمونه</td><td class="good">موفق</td><td>تست انتهابه‌انتهای <bdi>examples/cluster</bdi> موفق شد. <bdi>examples/custom-logger</bdi> کامپایل شد و فایل تست نداشت.</td></tr>
+<tr><td>آزمایش‌های اختصاصی</td><td><strong>۱۰ مشاهده</strong></td><td>هر آزمایش در هر پنج تکرار با <bdi>-race</bdi> به نتیجهٔ گزارش‌شده رسید. هر ۱۰ آزمایش با انتظار رفتار مطلوب یا قوی‌تر نوشته شده‌اند. تعداد شکست‌ها شمار باگ‌های مستقل نیست.</td></tr></tbody></table></div>
+<div class="pair" style="margin-top:16px"><article class="box"><h3>پوشش دستورات در اجرای پایه</h3><div class="meters"><div class="meter"><b>internal/wire</b><span><i style="width:92%"></i></span><b>92.0%</b></div><div class="meter"><b>internal/core</b><span><i style="width:85.1%"></i></span><b>85.1%</b></div><div class="meter"><b>total</b><span><i style="width:72.3%"></i></span><b>72.3%</b></div><div class="meter"><b>neta-go (root)</b><span><i style="width:8.3%"></i></span><b>8.3%</b></div></div><p style="margin-top:12px">عدد ریشه پوشش مستقیم بستهٔ عمومی در تست‌های همان بسته است. تست‌های سایر بسته‌ها به‌طور پیش‌فرض به آن اضافه نمی‌شوند.</p></article>
+<article class="box"><h3>حدود نتیجه‌گیری</h3><p>تمرکز بررسی بر هسته، پروتکل، چرخهٔ عمر، مصرف منابع و API بود. تست‌های داخلی ترتیب وقوع را عمداً کنترل می‌کنند. پنج بار تکرار، احتمال وقوع در محیط واقعی را نشان نمی‌دهد.</p><p>آزمون طولانی حافظه، سنجش بار شبکهٔ واقعی، نسخهٔ حداقلی Go و آزمون همهٔ سیستم‌عامل‌ها انجام نشد. بنابراین دربارهٔ ظرفیت پایدار یا SLA عددی نتیجه‌گیری نمی‌کنم.</p></article></div></section><section id="repro"><h2 data-n="06">آزمایش‌های قابل تکرار</h2><p>برای اجرای مستقل، یک کپی از همین نسخه تهیه کنید و دو فایل زیر را در پوشهٔ <bdi>internal/core/</bdi> آن بگذارید. این تست‌ها از کمک‌تابع‌های موجود همان نسخه استفاده می‌کنند. در تست قفل، goroutine مسدود عمداً تا پایان فرایند تست باقی می‌ماند. این آزمایش‌ها را در فرایند جدا اجرا کنید.</p>
+<pre>go test -race -v -count=5 -timeout=40s -run '^TestAudit' ./internal/core</pre>
+<p class="fine">بسته‌های هفت‌تایی و سه‌تایی جداگانه پنج بار و هر ده مورد با هم یک بار اجرا شدند. خروجی اجرای مشترک در انتهای این بخش است. برای استفادهٔ بلندمدت، انتظارهای آزمایش را با قرارداد مصوب هر مورد هماهنگ کنید.</p>
+<details class="evidence" id="src1"><summary><strong>کد هفت آزمایش هسته و توقف</strong></summary><div class="filebar"><code>audit_test.go</code><button class="save">ذخیرهٔ فایل</button></div><pre>package core
+
+import (
+	"context"
+	"errors"
+	"github.com/majiddarvishan/neta-go/internal/wire"
+	"net"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+func TestAuditBindStop(t *testing.T) {
+	c, err := NewClient(WithClientAddress("127.0.0.1:1"), WithClientSystemID("audit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.generation = 1
+	// Pause at the internal publication hook, before locking c.mu.
+	reached, resume, finished := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	s := newSession(nil, c.config.session, sessionIdentity{role: sessionRoleClient}, c.callbacks, sessionHandlers{
+		onBoundInternal: func(s *Session) { close(reached); &lt;-resume; c.clientSessionBound(1, s) },
+	})
+	s.setStateLocked(SessionStateBinding)
+	go func() { s.markBound("", wire.BindBiDirectional); close(finished) }()
+	&lt;-reached
+	// Same stopped flag as Stop. This isolated unit has no registered connectDone.
+	if err := c.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	close(resume)
+	select {
+	case &lt;-finished:
+		t.Log("returned")
+	case &lt;-time.After(150 * time.Millisecond):
+		buf := make([]byte, 1&lt;&lt;20)
+		n := runtime.Stack(buf, true)
+		for _, stack := range strings.Split(string(buf[:n]), "\n\n") {
+			if strings.Contains(stack, "clientSessionBound") &amp;&amp; strings.Contains(stack, "markBound") {
+				t.Log(stack)
+			}
+		}
+		t.Error("markBound did not return after Stop")
+	}
+}
+
+func TestAuditDispatchGap(t *testing.T) {
+	c, e := NewClient(WithClientAddress("127.0.0.1:1"), WithClientSystemID("audit"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	s := newSession(nil, c.config.session, sessionIdentity{}, c.callbacks, sessionHandlers{})
+	s.setStateLocked(SessionStateBound)
+	ran := make(chan struct{})
+	s.dispatchMu.Lock()
+	if !c.callbacks.enqueueApplication(callbackTask{session: s, fn: func() { close(ran) }}) {
+		t.Fatal("enqueue")
+	}
+	p := c.callbacks.application
+	until := time.Now().Add(time.Second)
+	for {
+		p.mu.Lock()
+		dispatching := p.sessions[s].dispatching
+		p.mu.Unlock()
+		if dispatching {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("no worker")
+		}
+		runtime.Gosched()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancel()
+	err := c.WaitCallbacks(ctx)
+	s.dispatchMu.Unlock()
+	&lt;-ran
+	if err == nil {
+		t.Error("WaitCallbacks returned nil with a claimed but unstarted task")
+	}
+}
+
+func TestAuditCloseGap(t *testing.T) {
+	c, e := NewClient(WithClientAddress("127.0.0.1:1"), WithClientSystemID("audit"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	ran := make(chan struct{})
+	s := newSessionWithResources(nil, c.config.session, sessionIdentity{}, c.callbacks, sessionHandlers{
+		onClose: func(*Session, error) { close(ran) },
+	}, c.resources)
+	c.current = s
+	s.wg.Add(1)
+	s.Close()
+	s.dispatchMu.Lock() // Pause enqueue after Done; finishClose can still publish Done.
+	s.wg.Done()
+	&lt;-s.Done()
+	if e := c.Stop(context.Background()); e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancel()
+	err := c.WaitCallbacks(ctx)
+	s.dispatchMu.Unlock()
+	&lt;-ran
+	if err == nil {
+		t.Error("Stop and WaitCallbacks returned nil before OnClose was queued")
+	}
+}
+
+func TestAuditNested(t *testing.T) {
+	replied := make(chan error, 2)
+	srv := startEchoServer(t, withServerSessionOnRequest(func(s *Session, r Request) { replied &lt;- s.SendResponse(r.Sequence, r.Payload, StatusOK) }))
+	c := connectTestClient(t, srv, "nested")
+	done := make(chan error, 1)
+	_, e := c.SendRequest([]byte("outer"), func(_ Response, err error) {
+		if err != nil {
+			done &lt;- err
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		defer cancel()
+		_, err = c.Request(ctx, []byte("inner"))
+		done &lt;- err
+	})
+	if e != nil {
+		t.Fatal(e)
+	}
+	for i := 0; i &lt; 2; i++ {
+		select {
+		case er := &lt;-replied:
+			if er != nil {
+				t.Fatal(er)
+			}
+		case &lt;-time.After(time.Second):
+			t.Fatal("missing server reply")
+		}
+	}
+	if e := &lt;-done; e != nil {
+		t.Errorf("both responses admitted, nested Request: %v", e)
+	}
+}
+
+type auditListener struct {
+	n     int
+	ready chan struct{}
+}
+
+func (l *auditListener) Accept() (net.Conn, error) {
+	l.n++
+	if l.n == 7 {
+		close(l.ready)
+	}
+	return nil, syscall.ECONNABORTED
+}
+func (l *auditListener) Close() error   { return nil }
+func (l *auditListener) Addr() net.Addr { return &amp;net.TCPAddr{} }
+func TestAuditBackoff(t *testing.T) {
+	l := &amp;auditListener{ready: make(chan struct{})}
+	s, e := NewServer(WithServerListener(l))
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = s.Start(); e != nil {
+		t.Fatal(e)
+	}
+	&lt;-l.ready
+	time.Sleep(10 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	e = s.Stop(ctx)
+	if d := time.Since(start); d &gt; 100*time.Millisecond {
+		t.Errorf("Stop elapsed=%v ctx=%v return=%v", d, ctx.Err(), e)
+	}
+}
+
+func TestAuditRetry(t *testing.T) {
+	if retryableBoundSessionClose(newOperationError("read", ErrProtocol)) {
+		t.Error("protocol error retried as read loss")
+	}
+}
+func TestAuditReadCategory(t *testing.T) {
+	s := newSession(nil, defaultSessionConfig(), sessionIdentity{}, nil, sessionHandlers{})
+	s.failRead(wire.ErrFrameTooLarge)
+	&lt;-s.Done()
+	if !errors.Is(s.Err(), ErrFrameTooLarge) &amp;&amp; !errors.Is(s.Err(), ErrProtocol) {
+		t.Errorf("no public match: %v; retry=%v", s.Err(), retryableBoundSessionClose(s.Err()))
+	}
+}</pre></details><details class="evidence" id="src2"><summary><strong>کد سه آزمایش تکمیلی اتصال و تحویل</strong></summary><div class="filebar"><code>audit_extra_test.go</code><button class="save">ذخیرهٔ فایل</button></div><pre>package core
+
+import (
+	"context"
+	"errors"
+	"net"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestAuditDuplicateClose(t *testing.T) {
+	events := make(chan string, 4)
+	srv := startEchoServer(t, WithServerOnCloseHandler(func(id string, cause error, _ SessionDiagnostics) {
+		if errors.Is(cause, ErrBindRejected) {
+			events &lt;- id
+		}
+	}))
+	connectTestClient(t, srv, "east")
+	c, e := NewClient(WithClientAddress(srv.Addr().String()), WithClientSystemID("east"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	defer c.Stop(ctx)
+	if e = c.Connect(ctx); !errors.Is(e, ErrBindRejected) {
+		t.Fatalf("Bind: %v", e)
+	}
+	select {
+	case id := &lt;-events:
+		_, live := srv.Connection("east")
+		if id != "" {
+			t.Errorf("rejected OnClose id=%q; original still bound=%v", id, live)
+		}
+	case &lt;-ctx.Done():
+		t.Fatal("no close")
+	}
+}
+func TestAuditPermanentDial(t *testing.T) {
+	var n atomic.Int32
+	retry := make(chan struct{}, 1)
+	c, e := NewClient(WithClientAddress("127.0.0.1:1"), WithClientSystemID("audit"), WithAutoReconnect(true),
+		WithClientDialer(func(context.Context, string, string) (net.Conn, error) {
+			if n.Add(1) == 2 {
+				retry &lt;- struct{}{}
+			}
+			return nil, &amp;net.AddrError{Err: "invalid port", Addr: "invalid"}
+		}))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer c.Stop(context.Background())
+	if e = c.Connect(context.Background()); e == nil {
+		t.Fatal("expected dial failure")
+	}
+	select {
+	case &lt;-retry:
+		t.Error("permanent dial error retried")
+	case &lt;-time.After(1500 * time.Millisecond):
+	}
+}
+func TestAuditOneWayDrain(t *testing.T) {
+	first, release := make(chan struct{}), make(chan struct{})
+	var handled atomic.Int32
+	srv := startEchoServer(t, WithServerOnRequestHandler(func(_ string, req Request) {
+		if handled.Add(1) == 1 {
+			close(first)
+			&lt;-release
+		}
+	}))
+	c := connectTestClient(t, srv, "drain")
+	if _, e := c.SendNoWait([]byte("first")); e != nil {
+		t.Fatal(e)
+	}
+	&lt;-first
+	if _, e := c.SendNoWait([]byte("second")); e != nil {
+		close(release)
+		t.Fatal(e)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	e := c.Stop(ctx)
+	close(release)
+	if err := srv.WaitCallbacks(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e != nil || handled.Load() != 2 {
+		t.Errorf("Stop=%v; handled=%d/2", e, handled.Load())
+	}
+}</pre></details><details class="evidence" id="src3"><summary><strong>خروجی اجرای مشترک با رد پشتهٔ بن‌بست</strong></summary><div class="filebar"><code>audit.log</code><button class="save">ذخیرهٔ فایل</button></div><pre>=== RUN   TestAuditDuplicateClose
+    audit_extra_test.go:34: rejected OnClose id="east"; original still bound=true
+--- FAIL: TestAuditDuplicateClose (0.00s)
+=== RUN   TestAuditPermanentDial
+    audit_extra_test.go:59: permanent dial error retried
+--- FAIL: TestAuditPermanentDial (0.01s)
+=== RUN   TestAuditOneWayDrain
+    audit_extra_test.go:89: Stop=&lt;nil&gt;; handled=1/2
+--- FAIL: TestAuditOneWayDrain (0.00s)
+=== RUN   TestAuditBindStop
+    audit_test.go:42: goroutine 56 [sync.Mutex.Lock]:
+        internal/sync.runtime_SemacquireMutex(0x0?, 0x0?, 0x0?)
+                /usr/local/go/src/runtime/sema.go:95 +0x25
+        internal/sync.(*Mutex).lockSlow(0xc000218634)
+                /usr/local/go/src/internal/sync/mutex.go:149 +0x1eb
+        internal/sync.(*Mutex).Lock(0xc000218634)
+                /usr/local/go/src/internal/sync/mutex.go:70 +0x45
+        sync.(*Mutex).Lock(0x0?)
+                /usr/local/go/src/sync/mutex.go:46 +0x15
+        github.com/majiddarvishan/neta-go/internal/core.(*Session).beginClose.func1()
+                ./internal/core/session_internal.go:1062 +0x76
+        sync.(*Once).doSlow(0xc000218888, 0xc000231c88)
+                /usr/local/go/src/sync/once.go:78 +0xa2
+        sync.(*Once).Do(0xc000218888, 0xc000231c88)
+                /usr/local/go/src/sync/once.go:69 +0x33
+        github.com/majiddarvishan/neta-go/internal/core.(*Session).beginClose(...)
+                ./internal/core/session_internal.go:1061
+        github.com/majiddarvishan/neta-go/internal/core.(*Session).Close(0xc000218508)
+                ./internal/core/session.go:364 +0xca
+        github.com/majiddarvishan/neta-go/internal/core.(*Client).clientSessionBound(0xc00024e000, 0x1, 0xc000218508)
+                ./internal/core/client_connect.go:238 +0xb5
+        github.com/majiddarvishan/neta-go/internal/core.TestAuditBindStop.func1(0xc000218508)
+                ./internal/core/audit_test.go:24 +0x65
+        github.com/majiddarvishan/neta-go/internal/core.(*Session).markBound(0xc000218508, {0x0, 0x0}, 0x1)
+                ./internal/core/session_internal.go:600 +0x2f9
+        github.com/majiddarvishan/neta-go/internal/core.TestAuditBindStop.func2()
+                ./internal/core/audit_test.go:27 +0x3d
+        created by github.com/majiddarvishan/neta-go/internal/core.TestAuditBindStop in goroutine 55
+                ./internal/core/audit_test.go:27 +0x633
+    audit_test.go:45: markBound did not return after Stop
+--- FAIL: TestAuditBindStop (0.15s)
+=== RUN   TestAuditDispatchGap
+    audit_test.go:81: WaitCallbacks returned nil with a claimed but unstarted task
+--- FAIL: TestAuditDispatchGap (0.00s)
+=== RUN   TestAuditCloseGap
+    audit_test.go:109: Stop and WaitCallbacks returned nil before OnClose was queued
+--- FAIL: TestAuditCloseGap (0.00s)
+=== RUN   TestAuditNested
+    audit_test.go:142: both responses admitted, nested Request: context deadline exceeded
+--- FAIL: TestAuditNested (0.30s)
+=== RUN   TestAuditBackoff
+    audit_test.go:176: Stop elapsed=309.93577ms ctx=context deadline exceeded return=context deadline exceeded
+--- FAIL: TestAuditBackoff (0.64s)
+=== RUN   TestAuditRetry
+    audit_test.go:182: protocol error retried as read loss
+--- FAIL: TestAuditRetry (0.00s)
+=== RUN   TestAuditReadCategory
+    audit_test.go:190: no public match: read: wire: frame exceeds 1 MiB maximum; retry=true
+--- FAIL: TestAuditReadCategory (0.00s)
+FAIL
+FAIL	github.com/majiddarvishan/neta-go/internal/core	1.128s
+FAIL</pre></details>
+<p class="onlyprint">کد کامل تست‌ها و خروجی نمونه در فایل HTML گزارش قرار دارد.</p></section></main>
+<footer><div class="wrap row"><a href="#top">بازگشت به بالای گزارش ↑</a><bdi>neta-go · 4ac9974e6a55fb84804657ee181d6f4ab324aa2f</bdi></div></footer>
+<script>
+const all=q=>Array.from(document.querySelectorAll(q)), by=id=>document.getElementById(id),items=all('.finding'),buttons=all('#filters button');
+function filter(){
+const v=by('q').value.trim().toLowerCase(),level=buttons.find(b=>b.getAttribute('aria-pressed')==='true').textContent;
+items.forEach(d=>d.hidden=(level!=='همه'&&level!==d.dataset.level)||!d.textContent.toLowerCase().includes(v));
+const visible=items.filter(d=>!d.hidden);by('count').textContent=visible.length?visible.length.toLocaleString('fa-IR')+' مورد از ۸ مورد':'موردی پیدا نشد.';
+by('expand').disabled=!visible.length; updateExpand()
+}
+function updateExpand(){by('expand').textContent=items.every(d=>d.hidden||d.open)?'بستن همه':'باز کردن همه'}
+buttons.forEach(b=>b.onclick=()=>{buttons.forEach(x=>x.setAttribute('aria-pressed',String(b===x)));filter()});
+by('q').oninput=filter;items.forEach(d=>d.ontoggle=updateExpand);
+by('expand').onclick=()=>{const v=items.some(d=>!d.hidden&&!d.open);items.forEach(d=>{if(!d.hidden)d.open=v});updateExpand()};filter();
+all('.refs a').forEach(a=>a.onclick=()=>{by(a.hash.slice(1)).open=true});
+all('.save').forEach(b=>b.onclick=()=>{const d=b.closest('details'),url=URL.createObjectURL(new Blob([d.querySelector('pre').textContent+'\n'],{type:'text/plain;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=d.querySelector('code').textContent;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)});
+let before=[];window.addEventListener('beforeprint',()=>{before=items.map(d=>d.open);items.forEach(d=>{d.hidden=false;d.open=true})});window.addEventListener('afterprint',()=>{items.forEach((d,i)=>d.open=before[i]);filter()});
+function follow(){const target=by(location.hash.slice(1));if(target&&target.tagName==='DETAILS')target.open=true}
+window.addEventListener('hashchange',follow);follow();
+const links=all('nav a');function active(){let current=links.filter(a=>by(a.hash.slice(1)).getBoundingClientRect().top<=130).pop()||links[0];links.forEach(a=>a.classList.toggle('active',a===current))}
+window.addEventListener('scroll',active,{passive:true});active();
+</script></body></html>
