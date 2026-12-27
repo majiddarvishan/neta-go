@@ -27,8 +27,16 @@ than this file whenever they disagree.
   skips, `make ci`, cluster e2e race and real restart/reconnect smoke passed.
   Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_PUBLIC_2026-12-28.md`;
   working inputs above HEAD `1735304`, not a committed final PR SHA.
-  Continue at Phase 3 row 301; all 63 Phase 3–6 rows remain open. Internal panic
-  containment and OnInternalError reporting are still not implemented.
+  Phase 2 was committed/pushed as `3d88fe9febbaba0e399e64d96c6ec8d75c21a177`.
+  Phase 3 rows 301–307 are in progress under §105: bounded Busy ring plus controlled
+  capacity/priority/write/one-way tests. Auto Mode service timeouts interrupted final
+  evidence capture; Bash became available again during the owner's save/push request.
+  A fresh focused Phase 3 race count=1 run passed, but final race/shuffle ×20,
+  make ci and complete manifest are still pending. Keep all seven rows open.
+  Continue from the verification commands in
+  `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE3_2026-12-28.md`.
+  All 63 Phase 3–6 rows remain open. Internal panic containment and OnInternalError
+  reporting are still not implemented.
 - Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.
   Phase 1 does not change production Go, API, wire or defaults.
 - Phase Q qualification remains separate; no performance acceptance, heavy R5 run,

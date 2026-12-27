@@ -19,6 +19,8 @@
 
 ## بررسی‌ها و مستندات
 
+- [Go-first، فاز ۳: ظرفیت دو سطح، Busy و انتقال — 2026-12-28](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE3_2026-12-28.md)
+
 - [Go-first، پایان فاز ۲: API عمومی، هویت نسل و شواهد ردیف‌های ۲۰۱ تا ۲۰۹ — 2026-12-28](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_PUBLIC_2026-12-28.md)
 
 - [Go-first، آغاز فاز ۲: زیرساخت Bind، مالکیت نسل و حدود شواهد — 2026-12-27](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_FOUNDATION_2026-12-27.md)

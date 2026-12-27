@@ -27,7 +27,8 @@ type messageSession struct {
 	used                          Stats
 	pending                       map[uint32]*pendingRequest
 	next                          uint32
-	out, controls, busy           []*outgoingFrame
+	out, controls                 []*outgoingFrame
+	busy                          busyQueue
 	inbound                       []*incomingWork
 	completed                     []*pendingRequest
 	appReady, completionReady     bool
@@ -226,10 +227,17 @@ func (e *bindEntry) closeMessagesLocked(cause error) {
 		e.releaseOutputLocked(frame, true)
 	}
 	m.out = nil
-	for _, frame := range append(m.controls, m.busy...) {
+	for _, frame := range m.controls {
 		e.releaseOutputLocked(frame, true)
 	}
-	m.controls, m.busy = nil, nil
+	m.controls = nil
+	// The in-flight Busy, if any, remains charged until its write ends.
+	count := m.busy.count
+	m.controlBytes -= int64(count) * 10
+	o.controlBytes -= int64(count) * 10
+	m.busyUsed -= count
+	o.busy -= count
+	m.busy = busyQueue{}
 	m.opportunities = 0
 	e.signalMessagesLocked()
 }

@@ -261,26 +261,26 @@ func (e *bindEntry) controlLocked(command wire.CommandID, sequence uint32, busy,
 	if m.controlBytes+10 > s.ControlBytes || o.controlBytes+10 > l.ControlBytes {
 		return ErrCapacity
 	}
-	status := wire.StatusOK
-	kind := uint8(1)
 	if busy {
-		status = 0xfe
-		kind = 2
+		// Bodyless Busy needs only a sequence until Writer selects it. Charge
+		// queued and in-flight rejections independently of normal output.
+		limit := min(s.BusySlots, l.BusySlots)
+		m.busy.push(sequence, limit)
 		m.busyUsed++
 		o.busy++
+		m.controlBytes += 10
+		o.controlBytes += 10
+		e.signalMessagesLocked()
+		return nil
 	}
-	bytes, err := wire.EncodeFrame(command, status, sequence, nil)
+	bytes, err := wire.EncodeFrame(command, wire.StatusOK, sequence, nil)
 	if err != nil {
 		return err
 	}
 	m.controlBytes += 10
 	o.controlBytes += 10
-	frame := &outgoingFrame{bytes: bytes, kind: kind, closeAfter: closeAfter}
-	if busy {
-		m.busy = append(m.busy, frame)
-	} else {
-		m.controls = append(m.controls, frame)
-	}
+	frame := &outgoingFrame{bytes: bytes, kind: 1, closeAfter: closeAfter}
+	m.controls = append(m.controls, frame)
 	e.signalMessagesLocked()
 	return nil
 }
@@ -315,11 +315,15 @@ func (e *bindEntry) writeMessages(socket net.Conn) {
 			frame = m.controls[0]
 			m.controls[0] = nil
 			m.controls = m.controls[1:]
-		case len(m.busy) > 0 && (m.busyBurst < r.messages.settings.session.BusyBurst || len(m.out) == 0):
-			frame = m.busy[0]
-			m.busy[0] = nil
-			m.busy = m.busy[1:]
-			m.busyBurst++
+		case m.busy.count > 0 && (m.busyBurst < r.messages.settings.session.BusyBurst || len(m.out) == 0):
+			sequence := m.busy.pop()
+			bytes, _ := wire.EncodeFrame(wire.CommandStreamResponse, 0xfe, sequence, nil)
+			frame = &outgoingFrame{bytes: bytes, kind: 2}
+			// Saturate even with no normal output, avoiding overflow after a
+			// long rejection stream. Controls never reset this counter.
+			if m.busyBurst < r.messages.settings.session.BusyBurst {
+				m.busyBurst++
+			}
 		case len(m.out) > 0:
 			frame = m.out[0]
 			m.out[0] = nil
