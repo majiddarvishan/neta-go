@@ -34,7 +34,9 @@ than this file whenever they disagree.
   restart/reconnect smoke passed. All 189 recorded build inputs match that HEAD.
   Manifest: `artifacts/go-first-phase3-20261228-verified/manifest.json`;
   report: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE3_2026-12-28.md`.
-  Completion docs are not yet committed/pushed. Phase 4 has not started; next is row
+  Completion docs were committed as `12c6d9c4bc6751ad54b11081b08f60fd8d03de6e`.
+  The owner authorized committing continuation notes and pushing the working branch;
+  verify the push result from Git. Phase 4 has not started; next is row
   401 after the owner's instruction. All 56 Phase 4–6 rows remain open.
   Internal panic containment and OnInternalError reporting are still not implemented.
 - Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.

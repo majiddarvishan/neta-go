@@ -22,7 +22,9 @@ under §105 with local acceptance on `9a804bfb493fdb14a74cac75885c3e5cdf362389`:
 7880 leaves), zero skips/fails; make ci, tooling tests, cluster race and real example
 restart/reconnect smoke passed. All 189 recorded build inputs match that HEAD.
 Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE3_2026-12-28.md`.
-The completion docs are not yet committed/pushed. Phase 4 has not started; next is
+The completion docs were committed as `12c6d9c4bc6751ad54b11081b08f60fd8d03de6e`.
+The owner authorized committing continuation notes and pushing the working branch;
+verify the push result from Git. Phase 4 has not started; next is
 row 401 after the owner's instruction. All 56 Phase 4–6 rows remain open;
 internal panic containment/OnInternalError delivery is not implemented. No release, performance qualification or whole-runtime readiness claim.
 Older Phase Q qualification remains separate.
