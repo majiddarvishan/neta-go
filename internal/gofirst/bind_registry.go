@@ -1,0 +1,392 @@
+package gofirst
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+type connectionID uint64
+
+var connectionIDs atomic.Uint64
+
+func nextConnectionID() connectionID {
+	for {
+		current := connectionIDs.Load()
+		if current == ^uint64(0) {
+			return 0
+		}
+		if connectionIDs.CompareAndSwap(current, current+1) {
+			return connectionID(current + 1)
+		}
+	}
+}
+
+type connectionInfo struct {
+	ID        connectionID
+	LocalAddr string
+	Peer      bindInfo
+	State     string
+}
+
+type connection struct{ handle *connectionHandle }
+
+type connectionHandle struct {
+	mu    sync.Mutex
+	info  connectionInfo
+	entry *bindEntry
+}
+
+func (c connection) info() connectionInfo {
+	if c.handle == nil {
+		return connectionInfo{}
+	}
+	c.handle.mu.Lock()
+	defer c.handle.mu.Unlock()
+	return c.handle.info
+}
+
+func (c connection) close() {
+	if c.handle == nil {
+		return
+	}
+	c.handle.mu.Lock()
+	entry := c.handle.entry
+	c.handle.mu.Unlock()
+	if entry != nil {
+		entry.finish(errClosed)
+	}
+}
+
+type bindRegistry struct {
+	mu          sync.Mutex
+	limits      bindLimits
+	ctx         context.Context
+	cancel      context.CancelFunc
+	stopped     bool
+	entries     map[connectionID]*bindEntry
+	systems     map[string]*bindEntry
+	preBind     int
+	closing     int
+	dials       int
+	acceptors   int
+	active      int
+	closeUsed   int
+	closeEvents []*closeEvent
+	changed     chan struct{}
+	wantClose   bool
+}
+
+type bindEntry struct {
+	mu           sync.Mutex
+	owner        *bindRegistry
+	id           connectionID
+	conn         net.Conn
+	ctx          context.Context
+	cancel       context.CancelFunc
+	info         connectionInfo
+	reserved     bool
+	closeCredit  bool
+	published    bool
+	closed       bool
+	producerDone bool
+	busyAgreed   bool
+	handle       *connectionHandle
+	done         chan struct{}
+}
+
+type closeEvent struct {
+	owner *bindRegistry
+	info  connectionInfo
+	cause error
+	once  sync.Once
+}
+
+func (e *closeEvent) complete() {
+	e.once.Do(func() {
+		e.owner.mu.Lock()
+		e.owner.closeUsed--
+		e.owner.signalLocked()
+		e.owner.mu.Unlock()
+	})
+}
+
+func newBindRegistry(limits bindLimits, wantClose bool) (*bindRegistry, error) {
+	limits, err := normalizeBindLimits(limits)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &bindRegistry{
+		limits: limits, ctx: ctx, cancel: cancel, wantClose: wantClose,
+		entries: make(map[connectionID]*bindEntry), systems: make(map[string]*bindEntry),
+		changed: make(chan struct{}),
+	}, nil
+}
+
+func (r *bindRegistry) signalLocked() {
+	close(r.changed)
+	r.changed = make(chan struct{})
+}
+
+func (r *bindRegistry) begin(ctx context.Context, conn net.Conn, timeout time.Duration) (*bindEntry, error) {
+	info := connectionInfo{LocalAddr: conn.LocalAddr().String(), Peer: bindInfo{RemoteAddr: conn.RemoteAddr().String()}, State: "binding"}
+	bindingCtx, cancel := context.WithTimeout(ctx, timeout)
+	r.mu.Lock()
+	var err error
+	switch {
+	case r.stopped:
+		err = errStopped
+	case bindingCtx.Err() != nil:
+		err = bindingCtx.Err()
+	case r.preBind >= r.limits.maxPreBind:
+		err = errCapacity
+	}
+	if err != nil {
+		r.mu.Unlock()
+		cancel()
+		_ = conn.Close()
+		return nil, err
+	}
+	id := nextConnectionID()
+	if id == 0 {
+		r.mu.Unlock()
+		cancel()
+		_ = conn.Close()
+		return nil, fmt.Errorf("%w: ConnectionID space exhausted", errCapacity)
+	}
+	info.ID = connectionID(id)
+	e := &bindEntry{owner: r, id: info.ID, conn: conn, ctx: bindingCtx, cancel: cancel, info: info, done: make(chan struct{})}
+	r.entries[e.id] = e
+	r.preBind++
+	r.signalLocked()
+	r.mu.Unlock()
+	context.AfterFunc(bindingCtx, func() {
+		e.mu.Lock()
+		binding := !e.published && !e.closed
+		if binding {
+			e.finishLocked(bindingCtx.Err())
+		} else {
+			e.mu.Unlock()
+		}
+	})
+	return e, nil
+}
+
+func (e *bindEntry) checkLocked() error {
+	if e.closed {
+		if err := e.ctx.Err(); err != nil {
+			return err
+		}
+		return errClosed
+	}
+	if e.owner.stopped {
+		return errStopped
+	}
+	if err := e.ctx.Err(); err != nil {
+		return err
+	}
+	if deadline, ok := e.ctx.Deadline(); ok && !time.Now().Before(deadline) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func (e *bindEntry) reserve(peer bindInfo, busy bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	r := e.owner
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := e.checkLocked(); err != nil {
+		return err
+	}
+	if e.reserved || e.published {
+		return errProtocol
+	}
+	if _, exists := r.systems[peer.SystemID]; exists {
+		return errDuplicate
+	}
+	if len(r.systems) >= r.limits.maxBound || (r.wantClose && r.closeUsed >= r.limits.closeSlots) {
+		return errCapacity
+	}
+	peer.RemoteAddr = e.info.Peer.RemoteAddr
+	e.info.Peer, e.busyAgreed = peer, busy
+	e.reserved = true
+	r.systems[peer.SystemID] = e
+	if r.wantClose {
+		e.closeCredit = true
+		r.closeUsed++
+	}
+	r.signalLocked()
+	return nil
+}
+
+func (e *bindEntry) publish() (connection, error) {
+	e.mu.Lock()
+	r := e.owner
+	r.mu.Lock()
+	if err := e.checkLocked(); err != nil {
+		r.mu.Unlock()
+		e.mu.Unlock()
+		return connection{}, err
+	}
+	if !e.reserved || e.published || r.systems[e.info.Peer.SystemID] != e {
+		r.mu.Unlock()
+		e.mu.Unlock()
+		return connection{}, errProtocol
+	}
+	e.published = true
+	e.info.State = "bound"
+	e.handle = &connectionHandle{info: e.info, entry: e}
+	handle := e.handle
+	r.active++
+	r.signalLocked()
+	r.mu.Unlock()
+	e.mu.Unlock()
+	// The cancellation observer checks publication under the entry lock.
+	e.cancel()
+	return connection{handle}, nil
+}
+
+func (e *bindEntry) releaseProducer() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.producerDone {
+		return
+	}
+	e.producerDone = true
+	e.owner.mu.Lock()
+	e.owner.preBind--
+	e.owner.signalLocked()
+	e.owner.mu.Unlock()
+}
+
+func (e *bindEntry) finish(cause error) {
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return
+	}
+	e.finishLocked(cause)
+}
+
+// finishLocked consumes the entry lock; socket operations stay outside both locks.
+func (e *bindEntry) finishLocked(cause error) {
+	e.closed = true
+	e.info.State = "closed"
+	r := e.owner
+	r.mu.Lock()
+	delete(r.entries, e.id)
+	if e.reserved && r.systems[e.info.Peer.SystemID] == e {
+		delete(r.systems, e.info.Peer.SystemID)
+	}
+	if e.published {
+		r.active--
+	}
+	var event *closeEvent
+	if e.closeCredit {
+		if e.published {
+			event = &closeEvent{owner: r, info: e.info, cause: cause}
+		} else {
+			r.closeUsed--
+		}
+		e.closeCredit = false
+	}
+	if e.handle != nil {
+		e.handle.mu.Lock()
+		e.handle.info = e.info
+		e.handle.entry = nil
+		e.handle.mu.Unlock()
+	}
+	conn := e.conn
+	e.conn = nil
+	r.closing++
+	r.signalLocked()
+	r.mu.Unlock()
+	e.mu.Unlock()
+	e.cancel()
+	_ = conn.Close()
+	r.mu.Lock()
+	if event != nil {
+		r.closeEvents = append(r.closeEvents, event)
+	}
+	r.closing--
+	close(e.done)
+	r.signalLocked()
+	r.mu.Unlock()
+}
+
+func (r *bindRegistry) connection(systemID string) (connection, bool) {
+	r.mu.Lock()
+	e := r.systems[systemID]
+	r.mu.Unlock()
+	if e == nil {
+		return connection{}, false
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.published || e.closed {
+		return connection{}, false
+	}
+	return connection{e.handle}, true
+}
+
+func (r *bindRegistry) stop() {
+	r.mu.Lock()
+	if r.stopped {
+		r.mu.Unlock()
+		return
+	}
+	r.stopped = true
+	entries := make([]*bindEntry, 0, len(r.entries))
+	for _, e := range r.entries {
+		entries = append(entries, e)
+	}
+	r.signalLocked()
+	r.mu.Unlock()
+	r.cancel()
+	for _, e := range entries {
+		e.finish(errStopped)
+	}
+}
+
+func (r *bindRegistry) takeClose(ctx context.Context) (*closeEvent, error) {
+	for {
+		r.mu.Lock()
+		if len(r.closeEvents) != 0 {
+			e := r.closeEvents[0]
+			r.closeEvents[0] = nil
+			r.closeEvents = r.closeEvents[1:]
+			r.mu.Unlock()
+			return e, nil
+		}
+		changed := r.changed
+		r.mu.Unlock()
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (r *bindRegistry) waitQuiescent(ctx context.Context) error {
+	for {
+		r.mu.Lock()
+		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.closeUsed == 0
+		changed := r.changed
+		r.mu.Unlock()
+		if done {
+			return nil
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}

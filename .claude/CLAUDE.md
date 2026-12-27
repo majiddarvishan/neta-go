@@ -5,9 +5,14 @@ bounded, callback-oriented TCP messaging: Client / Server / Session with a Bind 
 Request/Response correlation, one-way messages, bounded queues and owner-scoped callback worker
 pools. It is a wire-compatible Go port of the C++ **Pinex / neta-cpp 1.5.0** library.
 
-Official release: **`v1.0.0`** (immutable, annotated tag → source `d8437f36ec81`). Go 1.23+,
-no third-party dependencies. Current work is **Phase Q (Qualification)**, which is mostly
-software-only evidence tooling; the runtime library code is frozen unless the owner authorizes a change.
+Released comparison reference: **`v1.3.0`** at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`;
+all release tags, including `v1.0.0`, remain immutable. Go 1.23+, no third-party dependencies.
+Current work is the approved **Go-first redesign**, D-001..D-079 in `DESIGN-DECISIONS.fa.md`
+and `design/IMPLEMENTATION-PLAN.fa.md`. Phase 1 (rows 101–104) is complete (§102).
+The owner started Phase 2 on 2026-12-27 (§103). New connection-only foundations are
+staged in `internal/gofirst`; root `neta.go` still exposes the reference `internal/core`.
+Rows 201–203 are PARTIAL and 204–209 OPEN; no full Phase 2 or new-public-API claim.
+Older Phase Q qualification remains separate.
 
 The owner writes in Persian; `.codex/` docs mix Persian prose with English technical terms.
 Reply in the language the owner uses.
@@ -23,7 +28,7 @@ Reply in the language the owner uses.
 | Guide to the `.codex/` engineering record | [.claude/context/codex-index.md](context/codex-index.md) |
 | Knowledge-graph memory (MCP Memory Server) | [.claude/memory/README.md](memory/README.md) |
 | Canonical task tracker (source of truth) | `.codex/TASKS.md` |
-| Architecture / owner decisions (source of truth) | `.codex/DECISION_LOG.md` (§1–§93) |
+| Architecture / owner decisions (source of truth) | `.codex/DECISION_LOG.md`; Go-first D-001..D-079 in `DESIGN-DECISIONS.fa.md` (authorized by §102) |
 | Running handoff log (newest entries on top) | `.codex/HANDOFF.md` |
 | Public user docs | `README.md`, `docs/*.md`, `examples/README.md` |
 

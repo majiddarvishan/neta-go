@@ -19,6 +19,10 @@
 
 ## بررسی‌ها و مستندات
 
+- [Go-first، آغاز فاز ۲: زیرساخت Bind، مالکیت نسل و حدود شواهد — 2026-12-27](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_FOUNDATION_2026-12-27.md)
+
+- [Go-first، فاز ۱: مبنای مقایسه، آزمون مستقل پروتکل و صورت‌جلسهٔ استفادهٔ مجدد — 2026-12-27](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE1_2026-12-27.md)
+
 - [بازبینی فنی Server به زبان Go — 2026-11-16](archive/design-2026-11/SERVER_REVIEW_2026-11-16.md)
 - [برنامه تسک‌های Go Client/Server سازگار با Pinex](archive/design-2026-11/PINEX_GO_PORT_TASKS_2026-11-16.md)
 - [قرارداد Wire Protocol سازگار با Pinex 1.5.0](archive/design-2026-11/PINEX_WIRE_PROTOCOL_2026-11-16.md)

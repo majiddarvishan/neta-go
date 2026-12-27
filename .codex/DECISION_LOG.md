@@ -1945,3 +1945,17 @@ Owner requested the reviewed neta-go improvements and a single branch, with no l
 ## 101. Publish v1.3.0 and consolidate branches (2026-12-20)
 
 Owner approved publishing the reviewed changes in §100, merging the alavi work into main, keeping only main after verification, and moving the downstream Go consumer to a release pin. Use the existing protected-branch PR, verify the resulting tree against the locally qualified head, then publish the annotated v1.3.0 tag. Earlier tags are immutable. No performance qualification or production activation is implied.
+
+## 102. آغاز اجرای طرح Go-first از ردیف ۱۰۱ (2026-12-27)
+
+**دستور صاحب پروژه:** «بریم سراغ فاز اول پیاده‌سازی نسخه جدید Go. از ردیف ۱۰۱ شروع کن و طبق برنامه مصوب پیش برو.»
+
+تعویق اجرای D-079 در `DESIGN-DECISIONS.fa.md` پایان یافت. تصمیم‌های D-001 تا D-079 و `design/IMPLEMENTATION-PLAN.fa.md` قرارداد نسخهٔ جدید Go هستند؛ طراحی دوباره باز نمی‌شود. محدودهٔ این نوبت فاز ۱، ردیف‌های ۱۰۱ تا ۱۰۴ است: ثبت مرجع، آزمون مستقل پروتکل و صورت‌جلسهٔ استفادهٔ مجدد، پیش از تغییر هسته در فاز ۲.
+
+مرجع `v1.3.0` در `4ac9974e6a55fb84804657ee181d6f4ab324aa2f` محفوظ است. آزمون محلی، نمونهٔ طلایی C++ و تبادل TCP با همتای مستقل جدا گزارش می‌شوند. نبود همتای زندهٔ پین‌شدهٔ C++ به معنی «بررسی نشده» است؛ موفقیت آزمون Go یا golden جای آن نیست. این مجوز شامل تغییر C++، انتشار، دست‌کاری تگ‌ها یا اجرای سنگین ارزیابی R5 در فاز ۶ نیست. Performance Gate همچنان DISABLED است.
+
+## 103. آغاز فاز دوم Go-first (2026-12-27)
+
+**دستور صاحب پروژه:** «شروع فاز دوم» و سپس درخواست ادامه پس از وقفهٔ ابزار.
+
+فاز ۲ طبق ردیف‌های ۲۰۱ تا ۲۰۹ برنامهٔ مصوب آغاز می‌شود. در این گام زیرساخت داخلی تنظیمات اتصال، مالکیت Bind، انتشار نسل و قطع ساخته و آزموده می‌شود؛ هستهٔ قدیمی کپی یا به لایهٔ سازگاری تبدیل نمی‌شود. مرجع پین‌شده و آزمون‌های فاز ۱ محفوظ‌اند. پیاده‌سازی تازه ابتدا در `internal/gofirst` ساخته می‌شود؛ تا آماده‌شدن مسیر پیام و انتقال facade، بستهٔ عمومی ریشه همچنان مرجع قبلی است. موفقیت آزمون زیرساخت داخلی به معنی تکمیل ردیف‌های API عمومی، پذیرش پیام یا کل فاز دوم نیست. هر ردیف ناقص باز می‌ماند. این ترتیب اجرایی تصمیم‌های D-001 تا D-079 را عوض نمی‌کند و مجوز انتشار، تغییر تگ، تغییر C++ یا اجرای سنگین R5 نیست.

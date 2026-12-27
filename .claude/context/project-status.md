@@ -1,7 +1,29 @@
-# Project status (snapshot 2026-12-10; source: `.codex/TASKS.md`, `.codex/HANDOFF.md`)
+# Project status (updated 2026-12-27; source: `.codex/TASKS.md`, `.codex/HANDOFF.md`)
 
 Always re-read the top of `.codex/HANDOFF.md` and `.codex/TASKS.md` before acting: they are newer
 than this file whenever they disagree.
+
+## Go-first redesign — current work
+
+- The owner approved D-001..D-079 in `DESIGN-DECISIONS.fa.md` and started Phase 1 on
+  2026-12-27 (`.codex/DECISION_LOG.md` §102). The earlier D-079 deferral has ended.
+- `design/IMPLEMENTATION-PLAN.fa.md` is the approved six-phase plan. Rows 101–104
+  are complete with local correctness evidence in
+  `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE1_2026-12-27.md` and
+  `artifacts/go-first-phase1-20261227-final/`. Both snapshots passed `make ci`;
+  independent codec/TCP tests passed normal and race ×10 without skips. C++ live is
+  NOT_CHECKED. Phase 2 has started (§103): independent connection foundations in
+  `internal/gofirst` passed 28 top-level tests, race/shuffle ×20 and `make ci`.
+  Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_FOUNDATION_2026-12-27.md`.
+  Rows 201–203 are PARTIAL; 204–209 are OPEN. Root still exposes the old core; no
+  public config/message migration yet. Continue completing Phase 2, not Phase 3;
+  all 72 implementation/evaluation rows remain open.
+- Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.
+  Phase 1 does not change production Go, API, wire or defaults.
+- Phase Q qualification remains separate; no performance acceptance, heavy R5 run,
+  C++ changes, release or tag changes follow from this authorization.
+
+The sections below preserve the **historical 2026-12-10 snapshot**, not current branch or release state.
 
 ## History in one paragraph
 

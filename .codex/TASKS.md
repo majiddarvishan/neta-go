@@ -1,3 +1,40 @@
+## Go-first — فاز ۲، زیرساخت اتصال (۲۰۲۶-۱۲-۲۷، §103)
+
+**وضعیت: OPEN / PARTIAL.** دستور صاحب پروژه «شروع فاز دوم» اجرا شد. زیرساخت تازهٔ `internal/gofirst` بدون کپی هستهٔ قدیمی ساخته شد؛ ریشه هنوز به `internal/core` اشاره می‌کند و API جدید عمومی نشده است.
+
+- [ ] **GF-201 / ۲۰۱ — PARTIAL:** رزرو یکتای SystemID، رقابت Bind/Stop و رزرو/برگشت Close credit در دو نقش آزموده‌اند؛ تحویل Callbackهای واقعی و اتصال به API باقی است.
+- [ ] **GF-202 / ۲۰۲ — PARTIAL:** هویت نسل، Handle قدیمی و رخداد دیررس آزموده‌اند؛ پاسخ قدیمی روی Reply/ResponseToken واقعی باقی است.
+- [ ] **GF-203 / ۲۰۳ — PARTIAL:** ظرفیت پیش از Bind، validator کند، مهلت، Accept و Dial دیررس آزموده‌اند؛ سازنده‌های عمومی و چرخهٔ کامل Stop باقی است.
+- [ ] **GF-204 / ۲۰۴ — OPEN:** اعتبارسنجی ظرفیت دو سطح و پذیرش واقعی قاب حداکثری در موتور جدید.
+- [ ] **GF-205 / ۲۰۵ — OPEN:** سازنده‌های typed عمومی و کامپایل مثبت/منفی.
+- [ ] **GF-206 / ۲۰۶ — OPEN:** SessionConfig مشترک با اثر عملی تنظیمات مستقل و جابه‌جاشده.
+- [ ] **GF-207 / ۲۰۷ — OPEN:** اشباع بایت Owner روی چند نشست و استقلال Server دیگر.
+- [ ] **GF-208 / ۲۰۸ — OPEN:** رابطهٔ سقف‌ها در سازندهٔ عمومی و عدم رزرو پیشاپیش جمع سقف نشست‌ها.
+- [ ] **GF-209 / ۲۰۹ — OPEN:** رد تغییر نسل در Request/RequestAsync/SendOneWay واقعی و کنترل نبود ارسال و رزرو ناقص.
+
+**شواهد:** [گزارش زیرساخت فاز ۲](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_FOUNDATION_2026-12-27.md)، `artifacts/go-first-phase2-foundation-20261227/manifest.json`؛ ۲۸ آزمون اصلی، race/shuffle ×20 بدون skip، پوشش ۸۸٫۸٪ و `make ci` PASS محلی در `09:49:16–09:50:11 UTC`. HEAD `82da310938c3a7b4815098bd3b465bb2a2edb2e9` همراه اثرانگشت ورودی‌ها `68ccc375b995e56556b44c6e1c9caae1457bcef4a1da27239f62d502e5bb12e6`. نتیجه فقط PASS_INTERNAL_FOUNDATION_ONLY است؛ هنوز Commit نشده است.
+
+**ادامه:** تکمیل فاز ۲، نه آغاز فاز ۳؛ هر ۹ ردیف این فاز و جمعاً ۷۲ ردیف اجرایی همچنان بازند. نسخهٔ مرجع، هسته/API قدیمی و تگ‌ها محفوظ‌اند. هیچ ادعای کارایی، C++ زنده، انتشار یا فعال‌سازی Performance Gate نداریم.
+
+---
+
+## Go-first — فاز ۱ (۲۰۲۶-۱۲-۲۷، §102)
+
+مجوز آغاز اجرا پس از تعویق D-079 صادر شد. این برنامه با فازهای تاریخی نسخهٔ قدیمی و Phase Q یکی نیست. [برنامهٔ مصوب](../design/IMPLEMENTATION-PLAN.fa.md) و D-001 تا D-079 قرارداد کار هستند.
+
+- [x] **GF-101 / ۱۰۱** شناسنامه، تنظیمات، نمونه‌های TCP و `make ci` مبنای بدون تغییر در `4ac9974e6a55fb84804657ee181d6f4ab324aa2f` ثبت شد؛ PASS محلی، نه مبنای کارایی.
+- [x] **GF-102 / ۱۰۲** نمونهٔ مستقل کدک و تبادل raw TCP در V1/V2 و هر دو نقش: ۱۱ تابع اصلی/۸۰ برگ، روی مرجع و working بدون skip؛ در هر نسخه race ×10 نیز PASS.
+- [x] **GF-103 / ۱۰۳** کنترل‌ها، Busy معتبر/نامعتبر، رد بدون Busy با opt-in خاموش و دامنهٔ سازگاری ثبت شد؛ golden پین‌شدهٔ C++ فقط V1، C++ زنده **بررسی نشده**. توافق چندهمتایی D-073 در ۳۰۷ همچنان باز است.
+- [x] **GF-104 / ۱۰۴** صورت‌جلسهٔ حفظ/تطبیق/کنارگذاری اجزا، تصمیم مرتبط، دلیل و آزمون جایگزین ثبت شد.
+
+**شواهد:** [گزارش فاز ۱](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE1_2026-12-27.md)، `artifacts/go-first-phase1-20261227-final/manifest.json`، اجرای `python3 -I -B scripts/ci/go-first-phase1.py --output artifacts/go-first-phase1-20261227-final` در `09:05:44–09:08:01 UTC`؛ هر ۱۳ مرحله PASS محلی شامل `make ci` روی دو نسخه و سه آزمون ابزار. HEAD کاری `82da310938c3a7b4815098bd3b465bb2a2edb2e9` به‌علاوهٔ اثرانگشت ورودی‌های محلی `c8ab6218451053a46d1e0fe373c67e4fbe2af0d176302dd4b07b283306bcba1c`. اجرای تکمیلی race با بذر shuffle برابر `20261227` و count=10 نیز PASS. این شواهد به معنی آزمودن Commit/PR نهایی نیست؛ هنوز Commit نشده است.
+
+**ادامه:** ۷۲ ردیف اجرایی فازهای ۲ تا ۶ باز است؛ نخستین مورد ردیف ۲۰۱، راه‌اندازی و مالکیت نشست. هیچ تصمیم طراحی باز نشده است.
+
+هسته، API، قالب شبکه و تگ‌ها تغییر نکرده‌اند. ارزیابی کارایی و دوام R5 اجرا نشده و Performance Gate همچنان DISABLED است.
+
+---
+
 > **2026-12-20 · REL-130 [x] release preparation (§101).** Version, example requirements and release notes for the approved v1.3.0. No qualification status changes.
 
 > **2026-12-20 · NETA-BUSY-01 [x] implementation and local verification (§100).** Both roles: transport-only Busy, overload counters, reconnect-safe Server push. `make ci`, 20 focused race repetitions, 138 Phase Q Python tests and three overlay race runs passed. Publication, performance and release qualification are not included.
