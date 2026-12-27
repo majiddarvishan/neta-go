@@ -18,6 +18,11 @@ than this file whenever they disagree.
   Continuation after pushed commit `8849008`: shared Session/Owner/Worker/Reconnect
   settings validation and real bounded OnClose delivery passed 43 top-level tests,
   race/shuffle ×20 and `make ci` (90.1% coverage in the new package).
+  Continuation after pushed `43eec8d`: internal role-specific connection constructors,
+  Listener ownership, bounded OnBound/Application and a control-only TCP reader passed
+  65 top-level tests / 138 leaves, race/shuffle ×20 without skips and `make ci`;
+  coverage 92.7%. Internal shutdown is immediate, not public graceful Stop. Stream
+  admission, Completion and OnInternalError are not implemented in the new engine.
   Rows 201–204, 206 and 208 are PARTIAL; 205, 207 and 209 OPEN. Root still exposes
   the old core; no public config/message migration yet. Continue Phase 2, not Phase 3;
   all 72 implementation/evaluation rows remain open.

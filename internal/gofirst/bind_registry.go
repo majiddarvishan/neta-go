@@ -73,6 +73,8 @@ type bindRegistry struct {
 	closing     int
 	dials       int
 	acceptors   int
+	setups      int
+	readers     int
 	active      int
 	closeUsed   int
 	closeEvents []*closeEvent
@@ -84,6 +86,13 @@ type bindRegistry struct {
 	lifecycleIdle    time.Duration
 	lifecycleWorkers int
 	lifecycleRunning int
+
+	boundHandler       func(connection)
+	boundEvents        []*bindEntry
+	applicationLimit   int
+	applicationIdle    time.Duration
+	applicationWorkers int
+	applicationRunning int
 }
 
 type bindEntry struct {
@@ -99,6 +108,8 @@ type bindEntry struct {
 	published    bool
 	closed       bool
 	producerDone bool
+	boundPending bool
+	monitoring   bool
 	busyAgreed   bool
 	handle       *connectionHandle
 	done         chan struct{}
@@ -250,6 +261,11 @@ func (e *bindEntry) publish() (connection, error) {
 	e.handle = &connectionHandle{info: e.info, entry: e}
 	handle := e.handle
 	r.active++
+	if r.boundHandler != nil {
+		e.boundPending = true
+		r.boundEvents = append(r.boundEvents, e)
+		r.startBoundWorkersLocked()
+	}
 	r.signalLocked()
 	r.mu.Unlock()
 	e.mu.Unlock()
@@ -266,7 +282,10 @@ func (e *bindEntry) releaseProducer() {
 	}
 	e.producerDone = true
 	e.owner.mu.Lock()
-	e.owner.preBind--
+	// Keep the admission slot until both handoff and OnBound actually finish.
+	if !e.boundPending {
+		e.owner.preBind--
+	}
 	e.owner.signalLocked()
 	e.owner.mu.Unlock()
 }
@@ -384,7 +403,7 @@ func (r *bindRegistry) takeClose(ctx context.Context) (*closeEvent, error) {
 func (r *bindRegistry) waitQuiescent(ctx context.Context) error {
 	for {
 		r.mu.Lock()
-		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.closeUsed == 0 && r.lifecycleWorkers == 0
+		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.closeUsed == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0
 		changed := r.changed
 		r.mu.Unlock()
 		if done {

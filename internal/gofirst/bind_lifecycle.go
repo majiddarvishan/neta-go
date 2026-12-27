@@ -7,14 +7,7 @@ func newCallbackBindRegistry(limits bindLimits, workers WorkerConfig, onClose fu
 	if err != nil {
 		return nil, err
 	}
-	r, err := newBindRegistry(limits, onClose != nil)
-	if err != nil {
-		return nil, err
-	}
-	r.closeHandler = onClose
-	r.lifecycleLimit = settings.workers.Lifecycle
-	r.lifecycleIdle = *settings.workers.IdleTimeout
-	return r, nil
+	return newConfiguredBindRegistry(limits, settings, nil, onClose)
 }
 
 func (r *bindRegistry) startCloseWorkersLocked() {
