@@ -15,8 +15,11 @@ than this file whenever they disagree.
   NOT_CHECKED. Phase 2 has started (§103): independent connection foundations in
   `internal/gofirst` passed 28 top-level tests, race/shuffle ×20 and `make ci`.
   Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_FOUNDATION_2026-12-27.md`.
-  Rows 201–203 are PARTIAL; 204–209 are OPEN. Root still exposes the old core; no
-  public config/message migration yet. Continue completing Phase 2, not Phase 3;
+  Continuation after pushed commit `8849008`: shared Session/Owner/Worker/Reconnect
+  settings validation and real bounded OnClose delivery passed 43 top-level tests,
+  race/shuffle ×20 and `make ci` (90.1% coverage in the new package).
+  Rows 201–204, 206 and 208 are PARTIAL; 205, 207 and 209 OPEN. Root still exposes
+  the old core; no public config/message migration yet. Continue Phase 2, not Phase 3;
   all 72 implementation/evaluation rows remain open.
 - Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.
   Phase 1 does not change production Go, API, wire or defaults.

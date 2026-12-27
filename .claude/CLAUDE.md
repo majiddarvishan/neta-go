@@ -11,7 +11,9 @@ Current work is the approved **Go-first redesign**, D-001..D-079 in `DESIGN-DECI
 and `design/IMPLEMENTATION-PLAN.fa.md`. Phase 1 (rows 101–104) is complete (§102).
 The owner started Phase 2 on 2026-12-27 (§103). New connection-only foundations are
 staged in `internal/gofirst`; root `neta.go` still exposes the reference `internal/core`.
-Rows 201–203 are PARTIAL and 204–209 OPEN; no full Phase 2 or new-public-API claim.
+Shared settings validation and bounded real OnClose delivery are also implemented.
+Rows 201–204, 206 and 208 are PARTIAL; 205, 207 and 209 OPEN. No full Phase 2 or
+new-public-API claim.
 Older Phase Q qualification remains separate.
 
 The owner writes in Persian; `.codex/` docs mix Persian prose with English technical terms.

@@ -78,6 +78,12 @@ type bindRegistry struct {
 	closeEvents []*closeEvent
 	changed     chan struct{}
 	wantClose   bool
+
+	closeHandler     func(connectionInfo, error)
+	lifecycleLimit   int
+	lifecycleIdle    time.Duration
+	lifecycleWorkers int
+	lifecycleRunning int
 }
 
 type bindEntry struct {
@@ -313,6 +319,7 @@ func (e *bindEntry) finishLocked(cause error) {
 	r.mu.Lock()
 	if event != nil {
 		r.closeEvents = append(r.closeEvents, event)
+		r.startCloseWorkersLocked()
 	}
 	r.closing--
 	close(e.done)
@@ -377,7 +384,7 @@ func (r *bindRegistry) takeClose(ctx context.Context) (*closeEvent, error) {
 func (r *bindRegistry) waitQuiescent(ctx context.Context) error {
 	for {
 		r.mu.Lock()
-		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.closeUsed == 0
+		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.closeUsed == 0 && r.lifecycleWorkers == 0
 		changed := r.changed
 		r.mu.Unlock()
 		if done {
