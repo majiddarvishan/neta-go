@@ -16,7 +16,8 @@ run as an owner-gated, evidence-driven process; these rules are as important as 
   (2026-12-27). Phase 1 records the v1.3.0 reference and protocol/reuse evidence before
   changing the runtime in Phase 2. Phase 2 was started under §103 and continued
   through row 209 under §104; the root facade now exposes `internal/gofirst`.
-  Rows 201–209 have recorded local acceptance evidence; Phase 3–6 rows remain open.
+  Rows 201–209 and Phase 3 rows 301–307 have recorded local acceptance evidence (§104–105);
+  the 56 Phase 4–6 rows remain open.
   Keep later rows OPEN/PARTIAL until their own full acceptance tests exist.
   This supersedes the older freeze only within the
   approved redesign; C++ changes, release and heavy performance runs remain separate.

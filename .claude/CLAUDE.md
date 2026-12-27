@@ -16,14 +16,15 @@ bounded callbacks and the message paths needed for Phase 2 are implemented.
 Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_PUBLIC_2026-12-28.md`;
 88 top-level / 283 leaf tests, race/shuffle ×20 and `make ci` passed on recorded
 working inputs above HEAD `1735304`, not a final PR SHA. Phase 2 was committed/pushed
-as `3d88fe9febbaba0e399e64d96c6ec8d75c21a177`. Phase 3 rows 301–307 are in progress
-under §105: bounded Busy ring and acceptance tests are present, but final evidence
-capture and full gates remain pending. A focused Phase 3 race count=1 check passed
-before saving WIP; it is not full Phase 3 acceptance. Continue with the Phase 3
-report's final verification commands, not Phase 4. The owner authorized saving/pushing
-this WIP and handoff, without a completion claim.
-All 63 Phase 3–6 rows remain open; internal panic containment/OnInternalError delivery
-is not implemented. No release, performance qualification or whole-runtime readiness claim.
+as `3d88fe9febbaba0e399e64d96c6ec8d75c21a177`. Phase 3 rows 301–307 are complete
+under §105 with local acceptance on `9a804bfb493fdb14a74cac75885c3e5cdf362389`:
+23 focused top-level / 97 leaf tests; three-package race/shuffle ×20 (2220 top-level /
+7880 leaves), zero skips/fails; make ci, tooling tests, cluster race and real example
+restart/reconnect smoke passed. All 189 recorded build inputs match that HEAD.
+Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE3_2026-12-28.md`.
+The completion docs are not yet committed/pushed. Phase 4 has not started; next is
+row 401 after the owner's instruction. All 56 Phase 4–6 rows remain open;
+internal panic containment/OnInternalError delivery is not implemented. No release, performance qualification or whole-runtime readiness claim.
 Older Phase Q qualification remains separate.
 
 The owner writes in Persian; `.codex/` docs mix Persian prose with English technical terms.
