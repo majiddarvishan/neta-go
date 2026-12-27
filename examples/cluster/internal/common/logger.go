@@ -9,7 +9,6 @@ import (
 
 	"github.com/majiddarvishan/fluxlog"
 	"github.com/majiddarvishan/goconfig"
-	"github.com/majiddarvishan/neta-go"
 	"github.com/rs/zerolog"
 )
 
@@ -19,7 +18,7 @@ type LoggerConfig struct {
 	Level   string // debug, info, warn, error
 	Format  string // console or json
 	File    string // optional log file (fluxlog only)
-	Library bool   // also hand the logger to neta-go
+	Library bool   // log transport lifecycle events from application handlers
 }
 
 // ReadLoggerConfig reads the "logger" section; missing values get defaults.
@@ -33,9 +32,12 @@ func ReadLoggerConfig(n *goconfig.Node) LoggerConfig {
 	}
 }
 
-// Logger is what the programs log through. It is the neta.Logger interface,
-// so the same value can be handed to the library.
-type Logger = neta.Logger
+type Logger interface {
+	Debug(string, ...any)
+	Info(string, ...any)
+	Warn(string, ...any)
+	Error(string, ...any)
+}
 
 type discard struct{}
 
@@ -44,10 +46,7 @@ func (discard) Info(string, ...any)  {}
 func (discard) Warn(string, ...any)  {}
 func (discard) Error(string, ...any) {}
 
-// BuildLogger builds the application logger and a close function. The second
-// result is the logger for neta-go: nil (library default: silent) unless
-// cfg.Library is set.
-func BuildLogger(cfg LoggerConfig, service string) (app Logger, library neta.Logger, closeFn func(), err error) {
+func BuildLogger(cfg LoggerConfig, service string) (app Logger, library Logger, closeFn func(), err error) {
 	switch cfg.Kind {
 	case "none":
 		return discard{}, nil, func() {}, nil
@@ -84,18 +83,16 @@ func BuildLogger(cfg LoggerConfig, service string) (app Logger, library neta.Log
 	}
 }
 
-func libraryLogger(cfg LoggerConfig, l neta.Logger) neta.Logger {
+func libraryLogger(cfg LoggerConfig, l Logger) Logger {
 	if !cfg.Library {
 		return nil
 	}
 	return l
 }
 
-// fluxlogAdapter lets a *fluxlog.Logger serve as a neta.Logger: neta passes a
-// constant message plus alternating key/value pairs (the log/slog convention).
 type fluxlogAdapter struct{ logger *fluxlog.Logger }
 
-var _ neta.Logger = fluxlogAdapter{}
+var _ Logger = fluxlogAdapter{}
 
 func (a fluxlogAdapter) Debug(msg string, args ...any) { emit(a.logger.Debug(), msg, args) }
 func (a fluxlogAdapter) Info(msg string, args ...any)  { emit(a.logger.Info(), msg, args) }

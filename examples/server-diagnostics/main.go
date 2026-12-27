@@ -1,6 +1,3 @@
-// Command server-diagnostics shows bounded callback panic diagnostics,
-// on-close lifecycle, and explicit opt-in demonstration failures.
-// There is no authentication or application delivery guarantee in this demo.
 package main
 
 import (
@@ -26,32 +23,27 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("server-diagnostics", flag.ContinueOnError)
 	listen := fs.String("listen", "127.0.0.1:2775", "TCP listening address")
 	dropTimeout := fs.Bool("drop-timeout-demo", false, "opt in to withholding Responses for no-response: Requests")
-	allowPanic := fs.Bool("panic-on-request", false, "opt in to intentional OnRequest panic for panic: Requests")
-	ring := fs.Uint("panic-ring", 4, "recent panic entries (1..32)")
-	budget := fs.Uint64("panic-byte-budget", 64<<10, "recent panic text byte budget (65536..2097152)")
+	allowPanic := fs.Bool("panic-on-request", false, "opt in to an application-recovered OnRequest panic for panic: Requests")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", fs.Args())
 	}
-	if *ring == 0 || *ring > 32 || *budget < 64<<10 || *budget > 2<<20 {
-		return fmt.Errorf("invalid panic ring or recent diagnostic byte budget")
-	}
-
-	var server *neta.Server // handlers run only after Start
-	server, err := neta.NewServer(
-		neta.WithServerListenAddress(*listen),
-		neta.WithServerSessionOptions(
-			neta.WithCallbackPanicRingCapacity(uint32(*ring)),
-			neta.WithCallbackPanicByteBudget(*budget),
-			neta.WithRequestTimeout(5*time.Second),
-		),
-		neta.WithServerOnBoundHandler(func(systemID string) {
-			log.Printf("OnBound: SystemID=%q", systemID)
-		}),
-		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
-			log.Printf("OnRequest: system_id=%q sequence=%d bytes=%d", systemID, r.Sequence, len(r.Payload))
+	server, err := neta.NewServer(neta.ServerConfig{ListenAddress: *listen, Handlers: neta.Handlers{
+		OnBound: func(conn neta.Connection) {
+			log.Printf("OnBound: SystemID=%q connection_id=%d", conn.Info().Peer.SystemID, conn.Info().ID)
+		},
+		OnRequest: func(r neta.IncomingRequest) {
+			defer func() {
+				if value := recover(); value != nil {
+					log.Printf("application recovered its OnRequest panic: %v", value)
+					if err := r.Reply([]byte("application handler failed"), neta.StatusFailed); err != nil {
+						log.Printf("failure Reply: %v", err)
+					}
+				}
+			}()
+			log.Printf("OnRequest: system_id=%q sequence=%d bytes=%d", r.Conn.Info().Peer.SystemID, r.Sequence, len(r.Payload))
 			if *allowPanic && bytes.HasPrefix(r.Payload, []byte("panic:")) {
 				panic("intentional server diagnostics demo panic")
 			}
@@ -59,19 +51,17 @@ func run(args []string) error {
 				log.Printf("withholding response sequence=%d to demonstrate Client RequestTimeout", r.Sequence)
 				return
 			}
-			payload := append([]byte("echo: "), r.Payload...)
-			if err := server.SendResponse(r, payload, 0); err != nil {
-				log.Printf("SendResponse sequence=%d failed: %v", r.Sequence, err)
+			if err := r.Reply(append([]byte("echo: "), r.Payload...), neta.StatusOK); err != nil {
+				log.Printf("Reply sequence=%d failed: %v", r.Sequence, err)
 			}
-		}),
-		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
-			panicDiag := diagnostics.CallbackPanics
-			log.Printf("OnClose: system_id=%q cause=%v first_panic=%t recent=%d dropped=%d", systemID, cause, panicDiag.First != nil, len(panicDiag.Recent), panicDiag.Dropped)
-			if panicDiag.First != nil {
-				log.Printf("first recovered callback=%q type=%q value=%q", panicDiag.First.Callback, panicDiag.First.ValueType, panicDiag.First.ValueText)
-			}
-		}),
-	)
+		},
+		OnClose: func(info neta.ConnectionInfo, cause error) {
+			log.Printf("OnClose: system_id=%q connection_id=%d cause=%v", info.Peer.SystemID, info.ID, cause)
+		},
+		OnInternalError: func(e neta.InternalError) {
+			log.Printf("OnInternalError: scope=%v connection_id=%v cause=%v stack=%s", e.Scope, e.ConnectionID, e.Cause, e.Stack)
+		},
+	}})
 	if err != nil {
 		return fmt.Errorf("NewServer: %w", err)
 	}
@@ -84,19 +74,14 @@ func run(args []string) error {
 		if stopErr := server.Stop(stopCtx); stopErr != nil {
 			log.Printf("Server.Stop: %v", stopErr)
 		}
-		// Server.Stop waits for transport teardown, not arbitrary callbacks.
-		log.Printf("Server.Stop returned; any already-started user callback may still be running")
+		if err := server.WaitCallbacks(stopCtx); err != nil {
+			log.Printf("Server.WaitCallbacks: %v", err)
+		}
+		log.Printf("Stats: %+v", server.Stats())
 	}()
 	log.Printf("listening on %s; panic-on-request=%v drop-timeout-demo=%v", server.Addr(), *allowPanic, *dropTimeout)
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-server.AcceptDone():
-		if err := server.AcceptErr(); err != nil {
-			return fmt.Errorf("Accept: %w", err)
-		}
-		return nil
-	}
+	<-ctx.Done()
+	return nil
 }

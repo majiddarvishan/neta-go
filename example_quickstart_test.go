@@ -9,16 +9,13 @@ import (
 	"github.com/majiddarvishan/neta-go"
 )
 
-// Example_quickStart is the README quick start; it is compiled and run by
-// go test so the snippet cannot drift from the API.
 func Example_quickStart() {
-	var server *neta.Server // handlers run only after Start
-	server, err := neta.NewServer(
-		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
-			_ = server.SendResponse(req, append([]byte("echo: "), req.Payload...), neta.StatusOK)
-		}),
-	)
+	server, err := neta.NewServer(neta.ServerConfig{
+		ListenAddress: "127.0.0.1:0",
+		Handlers: neta.Handlers{OnRequest: func(req neta.IncomingRequest) {
+			_ = req.Reply(append([]byte("echo: "), req.Payload...), neta.StatusOK)
+		}},
+	})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -26,16 +23,11 @@ func Example_quickStart() {
 		log.Fatal(err)
 	}
 	defer server.Stop(context.Background())
-
-	client, err := neta.NewClient(
-		neta.WithClientAddress(server.Addr().String()),
-		neta.WithClientSystemID("quick-start"),
-	)
+	client, err := neta.NewClient(neta.ClientConfig{Address: server.Addr().String(), SystemID: "quick-start", BindType: neta.BindUniDirectional})
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer client.Stop(context.Background())
-
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := client.Connect(ctx); err != nil {

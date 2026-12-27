@@ -21,11 +21,11 @@ func TestClientConfigPrecedenceAndStrictJSON(t *testing.T) {
 	if *c.Address != "127.0.0.1:6666" || *c.SystemID != "cli-id" || *c.ProtocolVersion != "v2" || *c.AutoReconnect {
 		t.Fatalf("CLI overrides JSON incorrectly: %+v", c)
 	}
-	opts, err := clientOptions(c)
+	opts, err := clientSettings(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := neta.NewClient(opts...); err != nil {
+	if _, err := neta.NewClient(opts); err != nil {
 		t.Fatalf("valid overrides: %v", err)
 	}
 
@@ -49,9 +49,9 @@ func TestClientConfigErrors(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		opts, err := clientOptions(c)
+		opts, err := clientSettings(c)
 		if err == nil {
-			_, err = neta.NewClient(opts...)
+			_, err = neta.NewClient(opts)
 		}
 		if err == nil {
 			t.Errorf("expected failure for %v", tc)
@@ -67,11 +67,11 @@ func TestClientDefaultsRequireNoOptionalConfig(t *testing.T) {
 	if c.AutoReconnect != nil || c.ProtocolVersion != nil || c.RequestTimeout != nil {
 		t.Fatalf("optional defaults were overridden: %+v", c)
 	}
-	opts, err := clientOptions(c)
+	opts, err := clientSettings(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := neta.NewClient(opts...); err != nil {
+	if _, err := neta.NewClient(opts); err != nil {
 		t.Fatal(err)
 	}
 }

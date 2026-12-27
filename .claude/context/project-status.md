@@ -1,4 +1,4 @@
-# Project status (updated 2026-12-27; source: `.codex/TASKS.md`, `.codex/HANDOFF.md`)
+# Project status (updated 2026-12-28; source: `.codex/TASKS.md`, `.codex/HANDOFF.md`)
 
 Always re-read the top of `.codex/HANDOFF.md` and `.codex/TASKS.md` before acting: they are newer
 than this file whenever they disagree.
@@ -21,11 +21,14 @@ than this file whenever they disagree.
   Continuation after pushed `43eec8d`: internal role-specific connection constructors,
   Listener ownership, bounded OnBound/Application and a control-only TCP reader passed
   65 top-level tests / 138 leaves, race/shuffle ×20 without skips and `make ci`;
-  coverage 92.7%. Internal shutdown is immediate, not public graceful Stop. Stream
-  admission, Completion and OnInternalError are not implemented in the new engine.
-  Rows 201–204, 206 and 208 are PARTIAL; 205, 207 and 209 OPEN. Root still exposes
-  the old core; no public config/message migration yet. Continue Phase 2, not Phase 3;
-  all 72 implementation/evaluation rows remain open.
+  coverage 92.7%. Final Phase 2 continuation (§104) migrated the root facade,
+  typed configs, examples and required message/lifecycle paths to `internal/gofirst`.
+  Rows 201–209 are complete: 88 top-level / 283 leaf tests, race/shuffle ×20 without
+  skips, `make ci`, cluster e2e race and real restart/reconnect smoke passed.
+  Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_PUBLIC_2026-12-28.md`;
+  working inputs above HEAD `1735304`, not a committed final PR SHA.
+  Continue at Phase 3 row 301; all 63 Phase 3–6 rows remain open. Internal panic
+  containment and OnInternalError reporting are still not implemented.
 - Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.
   Phase 1 does not change production Go, API, wire or defaults.
 - Phase Q qualification remains separate; no performance acceptance, heavy R5 run,

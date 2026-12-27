@@ -34,9 +34,9 @@ send west hello-west
 send missing should-fail
 ```
 
-`list` reports configured identities and Bound status. `send` uses the configured route to find exactly one current Session, reserves an in-flight dispatch credit, and calls `SendRequest` once. The Client example uses `WithClientOnRequestHandler`, responds with `SendResponse`, and the Server prints its asynchronous Completion (status and echoed payload). Client requests to the Server are also handled, demonstrating **bidirectional Request/Response on a single Session**.
+`list` reports configured identities and Bound status. `send` uses the configured route to find exactly one current Session, reserves an in-flight dispatch credit, and calls `RequestAsync` once. The Client example uses `Handlers.OnRequest`, responds with the incoming request's `Reply`, and the Server prints its asynchronous Completion (status and echoed payload). Client requests to the Server are also handled, demonstrating **bidirectional Request/Response on a single Session**.
 
-**Semantics:** Successful `SendRequest` or `SendResponse` means local admission only. A successful Completion means the peer produced a matching protocol Response, *not* that an external business transaction was committed.
+**Semantics:** Successful `RequestAsync` or `SendResponse` means local admission only. A successful Completion means the peer produced a matching protocol Response, *not* that an external business transaction was committed.
 
 ## Configuration
 
@@ -44,7 +44,7 @@ See [the example JSON](../config/server-peer-router.json). It has two explicitly
 
 A Bind label is a short, unique transport identity (V1 max 19 bytes; V2 max 20). The demo validator rejects unknown labels and unidirectional binds. **It is not authentication.** Real applications must enforce their own identity, authorization, peer lifecycle and application protocol. The routing table is immutable until restart; there is no hot reload.
 
-The Registry keeps no connection state: it asks `server.Connection(systemID)` whether a peer is Bound and sends with `server.SendRequest(systemID, …)`, so a late OnClose of an old connection cannot hide a newer one. Connection loss does not trigger a business replay. Resource limits apply to connection admission, queued frames, workers and in-flight outgoing Requests.
+The Registry keeps no connection state: it asks `server.Connection(systemID)` whether a peer is Bound and sends with `server.RequestAsync(ctx, systemID, …)`, so a late OnClose of an old connection cannot hide a newer one. Connection loss does not trigger a business replay. Resource limits apply to connection admission, queued frames, workers and in-flight outgoing Requests.
 
 ## Tests
 

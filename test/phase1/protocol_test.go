@@ -111,47 +111,44 @@ type result struct {
 
 type endpoint struct {
 	conn     net.Conn
-	requests chan neta.Request
-	send     func([]byte, neta.CompletionHandler) (uint32, error)
-	reply    func(neta.Request, []byte, uint8) error
+	requests chan neta.IncomingRequest
+	send     func([]byte, neta.Completion) error
+	reply    func(neta.IncomingRequest, []byte, neta.Status) error
 	started  chan struct{}
 	release  func()
 }
 
 func openEndpoint(t *testing.T, role string, version int, direction byte, id string, busy, block bool) *endpoint {
 	t.Helper()
-	e := &endpoint{requests: make(chan neta.Request, 8), started: make(chan struct{})}
+	e := &endpoint{requests: make(chan neta.IncomingRequest, 8), started: make(chan struct{})}
 	released := make(chan struct{})
 	e.release = sync.OnceFunc(func() { close(released) })
 	bound := make(chan struct{}, 1)
-	handler := func(req neta.Request) {
-		if block && req.Sequence == 900 {
-			close(e.started)
-			<-released
-		}
-		e.requests <- req
+	handlers := neta.Handlers{
+		OnBound: func(neta.Connection) {
+			bound <- struct{}{}
+			if block {
+				close(e.started)
+				<-released
+			}
+		},
+		OnRequest: func(req neta.IncomingRequest) { e.requests <- req },
 	}
-	options := []neta.SessionOption{
-		neta.WithProtocolVersion(neta.ProtocolVersion(version)),
-		neta.WithEnquireLinkIdleInterval(0),
-		neta.WithRequestTimeout(5 * time.Second),
-		neta.WithApplicationCallbackConcurrency(1),
-	}
+	idle, timeout := time.Duration(0), 5*time.Second
+	session := neta.SessionConfig{EnquireIdle: &idle, RequestTimeout: &timeout, ApplicationConcurrency: 1}
 	if block {
-		options = append(options, neta.WithMaxIncomingApplicationFrames(1))
+		session.InboundQueueFrames = 1
 	}
-	if busy {
-		options = append(options, neta.WithRejectOverloadedRequests())
+	e.reply = func(req neta.IncomingRequest, payload []byte, status neta.Status) error {
+		return req.Reply(payload, status)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if role == "server" {
-		server, err := neta.NewServer(
-			neta.WithServerListenAddress("127.0.0.1:0"),
-			neta.WithServerSessionOptions(options...),
-			neta.WithServerOnBoundHandler(func(string) { bound <- struct{}{} }),
-			neta.WithServerOnRequestHandler(func(_ string, req neta.Request) { handler(req) }),
-		)
+		server, err := neta.NewServer(neta.ServerConfig{
+			ListenAddress: "127.0.0.1:0", Versions: []neta.ProtocolVersion{neta.ProtocolVersion(version)},
+			Session: session, Handlers: handlers, BusyPeers: map[string]bool{id: busy},
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -181,26 +178,25 @@ func openEndpoint(t *testing.T, role string, version int, direction byte, id str
 		if version == 1 && response.body[len(response.body)-1] != 0 || version == 2 && bytes.IndexByte(response.body[1:], 0) >= 0 {
 			t.Fatalf("invalid V%d Bind response body=%x", version, response.body)
 		}
-		e.send = func(payload []byte, callback neta.CompletionHandler) (uint32, error) {
-			return server.SendRequest(id, payload, callback)
+		e.send = func(payload []byte, callback neta.Completion) error {
+			return server.RequestAsync(context.Background(), id, payload, callback)
 		}
-		e.reply = server.SendResponse
 	} else {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = listener.Close() })
-		clientOptions := []neta.ClientOption{
-			neta.WithClientAddress(listener.Addr().String()), neta.WithClientSystemID(id),
-			neta.WithClientBindType(neta.BindType(direction)), neta.WithAutoReconnect(false),
-			neta.WithClientSessionOptions(options...),
-			neta.WithClientOnBoundHandler(func(*neta.Session) { bound <- struct{}{} }),
+		bindType := neta.BindBiDirectional
+		if direction == 0 {
+			bindType = neta.BindUniDirectional
+			handlers.OnRequest = nil
 		}
-		if direction == 1 {
-			clientOptions = append(clientOptions, neta.WithClientOnRequestHandler(func(_ *neta.Session, req neta.Request) { handler(req) }))
-		}
-		client, err := neta.NewClient(clientOptions...)
+		client, err := neta.NewClient(neta.ClientConfig{
+			Address: listener.Addr().String(), SystemID: id, Version: neta.ProtocolVersion(version),
+			BindType: bindType, BusyAgreed: busy, Reconnect: neta.ReconnectConfig{Enabled: false},
+			Session: session, Handlers: handlers,
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -233,17 +229,15 @@ func openEndpoint(t *testing.T, role string, version int, direction byte, id str
 		if err := receive(t, connecting); err != nil {
 			t.Fatal(err)
 		}
-		session, ok := client.CurrentSession()
-		if !ok {
-			t.Fatal("Client has no bound session")
+		if _, ok := client.Connection(); !ok {
+			t.Fatal("Client has no bound connection")
 		}
-		e.send = session.SendRequest
-		e.reply = func(req neta.Request, payload []byte, status uint8) error {
-			return session.SendResponse(req.Sequence, payload, status)
+		e.send = func(payload []byte, callback neta.Completion) error {
+			return client.RequestAsync(context.Background(), payload, callback)
 		}
 	}
 	receive(t, bound)
-	t.Logf("config role=%s V%d direction=%d id_bytes=%d reconnect=false idle_probe=0 request_timeout=5s application_concurrency=1 overload=%v blocked_queue_limit=%v; other limits=v1.3.0 defaults; network=TCP/loopback", role, version, direction, len(id), busy, block)
+	t.Logf("config role=%s V%d direction=%d id_bytes=%d reconnect=false idle_probe=0 request_timeout=5s application_concurrency=1 overload=%v blocked_queue_limit=%v; other limits=Go-first defaults; network=TCP/loopback", role, version, direction, len(id), busy, block)
 	return e
 }
 
@@ -270,11 +264,15 @@ func TestPhase1LiveIndependentPeer(t *testing.T) {
 						wantPacket(t, readPacket(t, e.conn), packet{command: 0x82, seq: seq, body: payload})
 					}
 					completed := make(chan result, 2)
-					seq, err := e.send([]byte{0, 0xff, 0x42}, func(r neta.Response, err error) { completed <- result{r, err} })
-					if err != nil || seq == 0 {
-						t.Fatalf("send sequence=%d error=%v", seq, err)
+					if err := e.send([]byte{0, 0xff, 0x42}, func(r neta.Response, err error) { completed <- result{r, err} }); err != nil {
+						t.Fatal(err)
 					}
-					wantPacket(t, readPacket(t, e.conn), packet{command: 2, seq: seq, body: []byte{0, 0xff, 0x42}})
+					request := readPacket(t, e.conn)
+					seq := request.seq
+					if seq == 0 {
+						t.Fatal("send allocated sequence zero")
+					}
+					wantPacket(t, request, packet{command: 2, seq: seq, body: []byte{0, 0xff, 0x42}})
 					writePacket(t, e.conn, packet{command: 0x82, seq: seq + 100, body: []byte("unmatched")})
 					writePacket(t, e.conn, packet{command: 0x82, seq: seq, body: []byte("matched")})
 					got := receive(t, completed)
@@ -302,9 +300,15 @@ func TestPhase1LiveBusyAndUnsupportedPeer(t *testing.T) {
 			for _, busy := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/V%d/busy%v", role, version, busy), func(t *testing.T) {
 					e := openEndpoint(t, role, version, 1, "bounded-peer", busy, true)
-					writePacket(t, e.conn, packet{command: 2, seq: 900, body: []byte("running")})
 					receive(t, e.started)
-					writePacket(t, e.conn, packet{command: 2, seq: 901, body: []byte("queued")})
+					writePacket(t, e.conn, packet{command: 2, seq: 900, body: []byte("queued")})
+					writePacket(t, e.conn, packet{command: 4, seq: 901})
+					wantPacket(t, readPacket(t, e.conn), packet{command: 0x84, seq: 901})
+					select {
+					case req := <-e.requests:
+						t.Fatalf("OnRequest ran before OnBound returned: %d", req.Sequence)
+					default:
+					}
 					writePacket(t, e.conn, packet{command: 2, seq: 902, body: []byte("refused")})
 					if !busy {
 						expectClosed(t, e.conn)
@@ -315,6 +319,9 @@ func TestPhase1LiveBusyAndUnsupportedPeer(t *testing.T) {
 					wantPacket(t, readPacket(t, e.conn), packet{command: 0x84, seq: 903})
 					e.release()
 					for _, seq := range []uint32{900, 901} {
+						if seq == 901 {
+							writePacket(t, e.conn, packet{command: 2, seq: seq, body: []byte("released")})
+						}
 						req := receive(t, e.requests)
 						if req.Sequence != seq {
 							t.Fatalf("unexpected dispatch sequence=%d want=%d", req.Sequence, seq)
@@ -387,11 +394,15 @@ func TestPhase1LiveBusyCompletion(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/V%d", role, version), func(t *testing.T) {
 				e := openEndpoint(t, role, version, 1, "busy-aware-peer", true, false)
 				completed := make(chan result, 1)
-				seq, err := e.send(nil, func(r neta.Response, err error) { completed <- result{r, err} })
-				if err != nil {
+				if err := e.send(nil, func(r neta.Response, err error) { completed <- result{r, err} }); err != nil {
 					t.Fatal(err)
 				}
-				wantPacket(t, readPacket(t, e.conn), packet{command: 2, seq: seq})
+				request := readPacket(t, e.conn)
+				seq := request.seq
+				if seq == 0 {
+					t.Fatal("send allocated sequence zero")
+				}
+				wantPacket(t, request, packet{command: 2, seq: seq})
 				writePacket(t, e.conn, packet{command: 0x82, status: 0xfe, seq: seq})
 				got := receive(t, completed)
 				if got.err != nil || got.response.Sequence != seq || got.response.Status != 0xfe || len(got.response.Payload) != 0 {
@@ -433,7 +444,7 @@ func TestPhase1LiveRejectBind(t *testing.T) {
 			{"invalid-direction", bindBody(version, 2, "peer")},
 		} {
 			t.Run(fmt.Sprintf("server/V%d/%s", version, tc.name), func(t *testing.T) {
-				server, err := neta.NewServer(neta.WithServerListenAddress("127.0.0.1:0"), neta.WithServerSessionOptions(neta.WithProtocolVersion(neta.ProtocolVersion(version))))
+				server, err := neta.NewServer(neta.ServerConfig{ListenAddress: "127.0.0.1:0", Versions: []neta.ProtocolVersion{neta.ProtocolVersion(version)}, Handlers: neta.Handlers{OnRequest: func(neta.IncomingRequest) {}}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -459,7 +470,7 @@ func TestPhase1LiveRejectBind(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer listener.Close()
-				client, err := neta.NewClient(neta.WithClientAddress(listener.Addr().String()), neta.WithClientSystemID("local"), neta.WithAutoReconnect(false), neta.WithClientSessionOptions(neta.WithProtocolVersion(neta.ProtocolVersion(version))))
+				client, err := neta.NewClient(neta.ClientConfig{Address: listener.Addr().String(), SystemID: "local", Version: neta.ProtocolVersion(version), Reconnect: neta.ReconnectConfig{Enabled: false}, Handlers: neta.Handlers{OnRequest: func(neta.IncomingRequest) {}}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -490,7 +501,7 @@ func TestPhase1Unidirectional(t *testing.T) {
 	for _, version := range []int{1, 2} {
 		t.Run(fmt.Sprintf("V%d/server", version), func(t *testing.T) {
 			e := openEndpoint(t, "server", version, 0, "uni-peer", false, false)
-			if _, err := e.send(nil, func(neta.Response, error) {}); !errors.Is(err, neta.ErrProtocol) {
+			if err := e.send(nil, func(neta.Response, error) {}); !errors.Is(err, neta.ErrProtocol) {
 				t.Fatalf("uni-directional server request error=%v", err)
 			}
 			writePacket(t, e.conn, packet{command: 2, seq: 100, body: []byte("client-to-server")})
@@ -506,11 +517,15 @@ func TestPhase1Unidirectional(t *testing.T) {
 			writePacket(t, e.conn, packet{command: 4, seq: 101})
 			wantPacket(t, readPacket(t, e.conn), packet{command: 0x84, seq: 101})
 			completed := make(chan result, 1)
-			seq, err := e.send([]byte("allowed"), func(r neta.Response, err error) { completed <- result{r, err} })
-			if err != nil {
+			if err := e.send([]byte("allowed"), func(r neta.Response, err error) { completed <- result{r, err} }); err != nil {
 				t.Fatal(err)
 			}
-			wantPacket(t, readPacket(t, e.conn), packet{command: 2, seq: seq, body: []byte("allowed")})
+			request := readPacket(t, e.conn)
+			seq := request.seq
+			if seq == 0 {
+				t.Fatal("send allocated sequence zero")
+			}
+			wantPacket(t, request, packet{command: 2, seq: seq, body: []byte("allowed")})
 			writePacket(t, e.conn, packet{command: 0x82, seq: seq})
 			if got := receive(t, completed); got.err != nil || got.response.Sequence != seq {
 				t.Fatalf("uni-directional completion=%+v", got)

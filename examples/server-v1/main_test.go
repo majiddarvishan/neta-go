@@ -15,10 +15,7 @@ func TestServerV1RejectsPositionalArgs(t *testing.T) {
 }
 
 func TestV1OnlyServerRejectsV2ClientWithoutIdentityCollision(t *testing.T) {
-	server, err := neta.NewServer(
-		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithServerSessionOptions(neta.WithProtocolVersion(neta.ProtocolVersionV1)),
-	)
+	server, err := neta.NewServer(neta.ServerConfig{ListenAddress: "127.0.0.1:0", Versions: []neta.ProtocolVersion{neta.ProtocolV1}, Handlers: neta.Handlers{OnRequest: func(req neta.IncomingRequest) { _ = req.Reply(req.Payload, neta.StatusOK) }}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,14 +34,10 @@ func TestV1OnlyServerRejectsV2ClientWithoutIdentityCollision(t *testing.T) {
 		id      string
 		valid   bool
 	}{
-		{neta.ProtocolVersionV1, "v1-accepted", true},
-		{neta.ProtocolVersionV2, "v2-rejected", false},
+		{neta.ProtocolV1, "v1-accepted", true},
+		{neta.ProtocolV2, "v2-rejected", false},
 	} {
-		client, err := neta.NewClient(
-			neta.WithClientAddress(server.Addr().String()),
-			neta.WithClientSystemID(tc.id),
-			neta.WithClientSessionOptions(neta.WithProtocolVersion(tc.version)),
-		)
+		client, err := neta.NewClient(neta.ClientConfig{Address: server.Addr().String(), SystemID: tc.id, Version: tc.version, BindType: neta.BindUniDirectional})
 		if err != nil {
 			t.Fatal(err)
 		}

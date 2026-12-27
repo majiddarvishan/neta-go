@@ -9,13 +9,15 @@ Released comparison reference: **`v1.3.0`** at `4ac9974e6a55fb84804657ee181d6f4a
 all release tags, including `v1.0.0`, remain immutable. Go 1.23+, no third-party dependencies.
 Current work is the approved **Go-first redesign**, D-001..D-079 in `DESIGN-DECISIONS.fa.md`
 and `design/IMPLEMENTATION-PLAN.fa.md`. Phase 1 (rows 101–104) is complete (§102).
-The owner started Phase 2 on 2026-12-27 (§103). New connection-only foundations are
-staged in `internal/gofirst`; root `neta.go` still exposes the reference `internal/core`.
-Shared settings validation, bounded OnClose/OnBound delivery, internal role-specific
-connection constructors, Listener ownership and a control-only reader are implemented.
-Stream/message admission and the public API are not migrated.
-Rows 201–204, 206 and 208 are PARTIAL; 205, 207 and 209 OPEN. No full Phase 2 or
-new-public-API claim.
+Phase 2 rows 201–209 are complete with local acceptance evidence (§103–104), recorded
+on 2026-12-28. Root `neta.go` is now generated from `internal/gofirst`; `internal/core`
+remains unchanged for reference tests. Typed public constructors, connection ownership,
+bounded callbacks and the message paths needed for Phase 2 are implemented.
+Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_PUBLIC_2026-12-28.md`;
+88 top-level / 283 leaf tests, race/shuffle ×20 and `make ci` passed on recorded
+working inputs above HEAD `1735304`, not a final PR SHA. Continue at Phase 3 row 301.
+All 63 Phase 3–6 rows remain open; internal panic containment/OnInternalError delivery
+is not implemented. No release, performance qualification or whole-runtime readiness claim.
 Older Phase Q qualification remains separate.
 
 The owner writes in Persian; `.codex/` docs mix Persian prose with English technical terms.

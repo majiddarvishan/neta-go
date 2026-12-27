@@ -1,6 +1,8 @@
 # neta-go documentation
 
-Use this directory for the **current public contracts** and release/qualification status. Engineering snapshots and historical decisions are retained separately under [`.codex/`](../.codex/README.md).
+**Go-first branch notice (2026-12-28):** API, configuration and lifecycle pages in this directory describe the **released v1.3.0 reference**, not the unreleased Go-first root API. For this branch use the [updated quick start](../README.md), [approved API contract](../design/PUBLIC-API.fa.md), [examples](../examples/README.md) and [implementation status](../.codex/TASKS.md). A contract in the design is not proof of completed implementation; later phases remain open.
+
+This directory retains reference contracts and release/qualification history. Engineering snapshots and decisions are retained under [`.codex/`](../.codex/README.md).
 
 [v1.3.0 release notes](releases/RELEASE_V1.3.0_NOTES.md) · overload handling and reconnect-safe Server push.
 

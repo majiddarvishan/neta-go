@@ -1,5 +1,3 @@
-// Command server-v1 accepts ONLY legacy V1 Bind framing. The default Go V2
-// client cannot Bind: configure WithProtocolVersion(ProtocolVersionV1) on it.
 package main
 
 import (
@@ -30,30 +28,29 @@ func run(args []string) error {
 	if fs.NArg() != 0 {
 		return fmt.Errorf("unexpected positional arguments: %v", fs.Args())
 	}
-	var server *neta.Server // handlers run only after Start
-	server, err := neta.NewServer(
-		neta.WithServerListenAddress(*listen),
-		neta.WithServerSessionOptions(neta.WithProtocolVersion(neta.ProtocolVersionV1)),
-		neta.WithBindValidator(func(info neta.BindInfo) error {
+	server, err := neta.NewServer(neta.ServerConfig{
+		ListenAddress: *listen, Versions: []neta.ProtocolVersion{neta.ProtocolV1},
+		ValidateBind: func(_ context.Context, info neta.BindInfo) error {
 			if len(info.SystemID) == 0 || len(info.SystemID) > 19 {
 				return fmt.Errorf("V1 SystemID exceeds 19-byte boundary")
 			}
 			log.Printf("valid V1 Bind identity=%q", info.SystemID)
 			return nil
-		}),
-		neta.WithServerOnBoundHandler(func(systemID string) {
-			log.Printf("V1 Bound system_id=%q protocol=%d", systemID, protocolVersion(server, systemID))
-		}),
-		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
-			if bytes.HasPrefix(r.Payload, []byte("event:")) {
-				return
-			}
-			data := append([]byte("echo: "), r.Payload...)
-			if err := server.SendResponse(r, data, 0); err != nil {
-				log.Printf("SendResponse: %v", err)
-			}
-		}),
-	)
+		},
+		Handlers: neta.Handlers{
+			OnBound: func(conn neta.Connection) {
+				log.Printf("V1 Bound system_id=%q protocol=%d", conn.Info().Peer.SystemID, conn.Info().Peer.Version)
+			},
+			OnRequest: func(r neta.IncomingRequest) {
+				if bytes.HasPrefix(r.Payload, []byte("event:")) {
+					return
+				}
+				if err := r.Reply(append([]byte("echo: "), r.Payload...), neta.StatusOK); err != nil {
+					log.Printf("Reply: %v", err)
+				}
+			},
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("NewServer: %w", err)
 	}
@@ -70,19 +67,6 @@ func run(args []string) error {
 	log.Printf("listening on %s; V1 ONLY (V2 Bind rejected), pair with examples/client-v1", server.Addr())
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-server.AcceptDone():
-		if err := server.AcceptErr(); err != nil {
-			return fmt.Errorf("Accept: %w", err)
-		}
-		return nil
-	}
-}
-
-// protocolVersion reports the negotiated protocol of a Bound connection.
-func protocolVersion(server *neta.Server, systemID string) neta.ProtocolVersion {
-	info, _ := server.Connection(systemID)
-	return info.ProtocolVersion
+	<-ctx.Done()
+	return nil
 }

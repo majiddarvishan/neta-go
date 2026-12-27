@@ -55,38 +55,30 @@ func New(config *goconfig.Manager) (*App, error) {
 		closeLog()
 		return nil, err
 	}
-	sessionOptions, err := common.SessionOptions(common.Child(root, "session"))
+	sessionOptions, err := common.SessionSettings(common.Child(root, "session"))
 	if err != nil {
 		closeLog()
 		return nil, err
 	}
 	limits := common.Child(root, "limits")
-	options := []neta.ServerOption{
-		neta.WithServerListenAddress(common.Str(root, "listen", "")),
-		neta.WithServerLogger(libLog),
-		neta.WithServerWorkers(common.Workers(common.Child(root, "workers"))),
-		neta.WithServerSessionOptions(sessionOptions...),
-		neta.WithServerOnBoundHandler(func(systemID string) {
-			a.log.Info("client connected", "system_id", systemID)
-		}),
-		neta.WithServerOnCloseHandler(func(systemID string, cause error, _ neta.SessionDiagnostics) {
-			a.log.Info("client disconnected", "system_id", systemID, "cause", cause)
-		}),
-		neta.WithServerOnRequestHandler(a.onRequest),
+	settings := neta.ServerConfig{
+		ListenAddress: common.Str(root, "listen", ""), MaxBound: common.Int(limits, "max_bound_sessions", 0),
+		Workers: common.Workers(common.Child(root, "workers")), Session: sessionOptions,
+		OwnerLimits: neta.OwnerLimits{Pending: common.Int(limits, "max_outstanding_requests", 0), OutboundQueueFrames: common.Int(limits, "aggregate_queued_frames", 0), OutboundQueueBytes: int64(common.Int(limits, "aggregate_queued_bytes", 0))},
+		Handlers: neta.Handlers{
+			OnBound: func(conn neta.Connection) { a.log.Info("client connected", "system_id", conn.Info().Peer.SystemID) },
+			OnClose: func(info neta.ConnectionInfo, cause error) {
+				a.log.Info("client disconnected", "system_id", info.Peer.SystemID, "cause", cause)
+			},
+			OnRequest: a.onRequest,
+		},
 	}
-	if v := common.Int(limits, "max_bound_sessions", 0); v > 0 {
-		options = append(options, neta.WithServerMaxBoundSessions(uint32(v)))
+	if libLog != nil {
+		settings.Handlers.OnInternalError = func(e neta.InternalError) {
+			libLog.Error("transport internal error", "scope", e.Scope, "cause", e.Cause, "stack", string(e.Stack))
+		}
 	}
-	if v := common.Int(limits, "max_outstanding_requests", 0); v > 0 {
-		options = append(options, neta.WithServerMaxOutstandingRequests(uint32(v)))
-	}
-	if v := common.Int(limits, "aggregate_queued_frames", 0); v > 0 {
-		options = append(options, neta.WithServerMaxAggregateQueuedApplicationFrames(uint32(v)))
-	}
-	if v := common.Int(limits, "aggregate_queued_bytes", 0); v > 0 {
-		options = append(options, neta.WithServerMaxAggregateQueuedApplicationBytes(uint64(v)))
-	}
-	if a.server, err = neta.NewServer(options...); err != nil {
+	if a.server, err = neta.NewServer(settings); err != nil {
 		closeLog()
 		return nil, err
 	}
@@ -99,13 +91,13 @@ var ack = []byte("ok")
 // Application workers; SendResponse only queues the frame. If the outgoing
 // queue is full (Responses and pushed Requests share it) the handler waits
 // briefly instead of dropping the Response.
-func (a *App) onRequest(_ string, req neta.Request) {
+func (a *App) onRequest(req neta.IncomingRequest) {
 	a.received.Add(1)
 	payload := ack
 	if a.echo {
 		payload = req.Payload
 	}
-	err := common.SendWithRetry(func() error { return a.server.SendResponse(req, payload, neta.StatusOK) }, time.Second)
+	err := common.SendWithRetry(func() error { return req.Reply(payload, neta.StatusOK) }, time.Second)
 	if err != nil {
 		a.log.Warn("response dropped", "err", err)
 		a.respErr.Add(1)
@@ -147,8 +139,8 @@ func (a *App) Ask(ctx context.Context, systemID string, payload []byte) (neta.Re
 func (a *App) Push(ctx context.Context, systemID string, spec common.LoadSpec) common.LoadResult {
 	a.loads.Add(1)
 	defer a.loads.Done()
-	return common.RunLoad(ctx, spec, func(p []byte, done neta.CompletionHandler) (uint32, error) {
-		return a.server.SendRequest(systemID, p, done)
+	return common.RunLoad(ctx, spec, func(sendCtx context.Context, p []byte, done neta.Completion) error {
+		return a.server.RequestAsync(sendCtx, systemID, p, done)
 	}, &a.push)
 }
 
@@ -180,6 +172,9 @@ func (a *App) Report(ctx context.Context) {
 func (a *App) Stop(ctx context.Context) error {
 	a.loads.Wait()
 	err := a.server.Stop(ctx)
+	if waitErr := a.server.WaitCallbacks(context.Background()); err == nil {
+		err = waitErr
+	}
 	a.closeLog()
 	return err
 }
@@ -210,9 +205,13 @@ func (a *App) RunConsole(ctx context.Context, in io.Reader, quit func()) {
 			fmt.Fprintln(out, help)
 		case "list":
 			conns := a.server.Connections()
-			sort.Slice(conns, func(i, j int) bool { return conns[i].SystemID < conns[j].SystemID })
+			sort.Slice(conns, func(i, j int) bool { return conns[i].Peer.SystemID < conns[j].Peer.SystemID })
 			for _, c := range conns {
-				fmt.Fprintf(out, "%-20s %-22v pending=%d\n", c.SystemID, c.RemoteAddr, c.Stats.PendingRequests)
+				var pending int
+				if conn, ok := a.server.Connection(c.Peer.SystemID); ok {
+					pending = conn.Stats().Pending
+				}
+				fmt.Fprintf(out, "%-20s %-22v pending=%d\n", c.Peer.SystemID, c.Peer.RemoteAddr, pending)
 			}
 			fmt.Fprintf(out, "%d connected\n", len(conns))
 		case "send":

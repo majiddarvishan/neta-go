@@ -1,5 +1,5 @@
 // Command facadegen regenerates the root package facade neta.go from
-// internal/core. Run from the repository root: go generate ./...
+// internal/gofirst. Run from the repository root: go generate ./...
 package main
 
 import (
@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	src, n, err := facadegen.Generate("internal/core")
+	src, n, err := facadegen.Generate("internal/gofirst")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "facadegen:", err)
 		os.Exit(1)

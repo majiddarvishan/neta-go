@@ -19,6 +19,8 @@
 
 ## بررسی‌ها و مستندات
 
+- [Go-first، پایان فاز ۲: API عمومی، هویت نسل و شواهد ردیف‌های ۲۰۱ تا ۲۰۹ — 2026-12-28](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_PUBLIC_2026-12-28.md)
+
 - [Go-first، آغاز فاز ۲: زیرساخت Bind، مالکیت نسل و حدود شواهد — 2026-12-27](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE2_FOUNDATION_2026-12-27.md)
 
 - [Go-first، فاز ۱: مبنای مقایسه، آزمون مستقل پروتکل و صورت‌جلسهٔ استفادهٔ مجدد — 2026-12-27](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE1_2026-12-27.md)

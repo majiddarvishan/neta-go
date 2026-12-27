@@ -1,4 +1,22 @@
-# neta-go architecture (summary; layout as of 2026-12-11, DECISION_LOG §95)
+# neta-go architecture
+
+## Current Go-first branch (2026-12-28; §102–104)
+
+Root `neta.go` is generated from **`internal/gofirst`**, not `internal/core`.
+`api.go` defines typed public role configs and generation-bound Connection/Reply/Token.
+`bind_*` and `connection_owner.go` own admission, Bind, identity, Listener and bounded
+OnBound/OnClose delivery. `message_state/output/reader/dispatch` provide bounded message
+paths and independent completion dispatch; `message_timers.go` is separate from the
+writer. `message_stop/reconnect` supply the lifecycle paths exercised by Phase 2.
+The facade generator and examples consume the new API. Internal panic containment
+and OnInternalError reporting are not implemented. Phase 2 acceptance is complete;
+all Phase 3–6 rows remain open. See `.codex/TASKS.md` and the Phase 2 public report.
+
+## Historical released engine map (2026-12-11; §95)
+
+The map below describes the unchanged reference engine under `internal/core`, not
+this branch's public facade or its new defaults. Generate the current facade from
+`internal/gofirst` with `go generate ./...`.
 
 ## Layout
 

@@ -45,25 +45,24 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	client, err := neta.NewClient(
-		neta.WithClientAddress(cfg.address),
-		neta.WithClientSystemID(cfg.systemID),
-		neta.WithClientBindType(neta.BindTypeBiDirectional),
-		neta.WithClientSessionOptions(neta.WithRequestTimeout(5*time.Second)),
-		neta.WithClientOnBoundHandler(func(s *neta.Session) {
-			log.Printf("peer bound: label=%q version=%d", cfg.systemID, s.ProtocolVersion())
-		}),
-		neta.WithClientOnRequestHandler(func(s *neta.Session, request neta.Request) {
-			log.Printf("peer received Request: sequence=%d payload=%q", request.Sequence, request.Payload)
-			reply := append([]byte("ack:"), request.Payload...)
-			if err := s.SendResponse(request.Sequence, reply, 0); err != nil {
-				log.Printf("peer SendResponse sequence=%d: %v", request.Sequence, err)
-			}
-		}),
-		neta.WithClientOnCloseHandler(func(_ *neta.Session, cause error) {
-			log.Printf("peer closed: %v", cause)
-		}),
-	)
+	requestTimeout := 5 * time.Second
+	closed := make(chan error, 1)
+	client, err := neta.NewClient(neta.ClientConfig{
+		Address: cfg.address, SystemID: cfg.systemID, BindType: neta.BindBiDirectional,
+		Session: neta.SessionConfig{RequestTimeout: &requestTimeout},
+		Handlers: neta.Handlers{
+			OnBound: func(conn neta.Connection) {
+				log.Printf("peer bound: label=%q version=%d", cfg.systemID, conn.Info().Peer.Version)
+			},
+			OnRequest: func(request neta.IncomingRequest) {
+				log.Printf("peer received Request: sequence=%d payload=%q", request.Sequence, request.Payload)
+				if err := request.Reply(append([]byte("ack:"), request.Payload...), neta.StatusOK); err != nil {
+					log.Printf("peer Reply sequence=%d: %v", request.Sequence, err)
+				}
+			},
+			OnClose: func(_ neta.ConnectionInfo, cause error) { log.Printf("peer closed: %v", cause); closed <- cause },
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("NewClient: %w", err)
 	}
@@ -80,19 +79,18 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("Client.Connect: %w", err)
 	}
-	session, ok := client.CurrentSession()
-	if !ok {
-		return fmt.Errorf("Connect returned without a Bound Session")
+	if _, ok := client.Connection(); !ok {
+		return fmt.Errorf("Connect returned without a Bound connection")
 	}
 	if cfg.greeting != "" {
-		seq, err := session.SendRequest([]byte(cfg.greeting), func(response neta.Response, completionErr error) {
+		err := client.RequestAsync(ctx, []byte(cfg.greeting), func(response neta.Response, completionErr error) {
 			log.Printf("peer initial Completion: sequence=%d status=%d payload=%q err=%v",
 				response.Sequence, response.Status, response.Payload, completionErr)
 		})
 		if err != nil {
-			return fmt.Errorf("initial SendRequest: %w", err)
+			return fmt.Errorf("initial RequestAsync: %w", err)
 		}
-		log.Printf("initial Client Request locally admitted: sequence=%d (not a business receipt)", seq)
+		log.Printf("initial Client Request locally admitted (not a business receipt)")
 	}
 	log.Printf("connected to %s; responding to Server Requests for up to %s", cfg.address, cfg.window)
 	timer := time.NewTimer(cfg.window)
@@ -100,8 +98,8 @@ func run(ctx context.Context, args []string) error {
 	select {
 	case <-ctx.Done():
 		return nil
-	case <-session.Done():
-		return fmt.Errorf("peer Session closed: %v", session.Err())
+	case cause := <-closed:
+		return fmt.Errorf("peer connection closed: %v", cause)
 	case <-timer.C:
 		return nil
 	}

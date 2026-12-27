@@ -1,6 +1,6 @@
 // Package facadegen generates the root package facade (neta.go): a type alias,
 // re-exported value or forwarding function for every exported identifier of
-// internal/core, keeping each identifier's doc comment. DECISION_LOG §95.
+// internal/gofirst, keeping each identifier's doc comment.
 package facadegen
 
 import (
@@ -47,11 +47,11 @@ type item struct {
 //go:embed package_doc.txt
 var packageDoc string
 
-// Generate returns the formatted facade source for the package in coreDir and
+// Generate returns the formatted facade source for the package in implementationDir and
 // the number of declarations it contains.
-func Generate(coreDir string) ([]byte, int, error) {
+func Generate(implementationDir string) ([]byte, int, error) {
 	fset := token.NewFileSet()
-	files, err := filepath.Glob(filepath.Join(coreDir, "*.go"))
+	files, err := filepath.Glob(filepath.Join(implementationDir, "*.go"))
 	if err != nil {
 		return nil, 0, err
 	}
@@ -124,7 +124,7 @@ func Generate(coreDir string) ([]byte, int, error) {
 					results = src(fset, &ast.FuncType{Func: token.NoPos, Params: &ast.FieldList{}, Results: x.Type.Results})
 					results = strings.TrimPrefix(results, "func()")
 				}
-				call := fmt.Sprintf("core.%s(%s)", x.Name.Name, strings.Join(args, ", "))
+				call := fmt.Sprintf("impl.%s(%s)", x.Name.Name, strings.Join(args, ", "))
 				body := call
 				if x.Type.Results != nil && len(x.Type.Results.List) > 0 {
 					body = "return " + call
@@ -146,7 +146,7 @@ func Generate(coreDir string) ([]byte, int, error) {
 							dc = x.Doc
 						}
 						items = append(items, item{base, "type", y.Name.Name,
-							fmt.Sprintf("%stype %s = core.%s\n", doc(dc), y.Name.Name, y.Name.Name), y.Pos()})
+							fmt.Sprintf("%stype %s = impl.%s\n", doc(dc), y.Name.Name, y.Name.Name), y.Pos()})
 					case *ast.ValueSpec:
 						dc := y.Doc
 						if dc == nil && len(x.Specs) == 1 {
@@ -160,7 +160,7 @@ func Generate(coreDir string) ([]byte, int, error) {
 							if x.Tok == token.CONST {
 								kw = "const"
 							}
-							text := fmt.Sprintf("%s%s %s = core.%s\n", doc(dc), kw, n.Name, n.Name)
+							text := fmt.Sprintf("%s%s %s = impl.%s\n", doc(dc), kw, n.Name, n.Name)
 							if y.Comment != nil {
 								text = strings.TrimSuffix(text, "\n") + " " + strings.TrimSpace(doc(y.Comment)) + "\n"
 							}
@@ -190,7 +190,7 @@ func Generate(coreDir string) ([]byte, int, error) {
 			ims = append(ims, fmt.Sprintf("\t%s %q", n, p))
 		}
 	}
-	ims = append(ims, "\t\"github.com/majiddarvishan/neta-go/internal/core\"")
+	ims = append(ims, "\timpl \"github.com/majiddarvishan/neta-go/internal/gofirst\"")
 	sort.Strings(ims)
 	b.WriteString(strings.Join(ims, "\n") + "\n)\n")
 	last := ""

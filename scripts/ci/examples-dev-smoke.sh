@@ -143,16 +143,19 @@ run_pair() {
     concurrent) grep -q 'finished: requested=8 locally_admitted=8 completions_ok=8 failures=0' "$client_log" ;;
     reconnect) grep -q 'window ended; observed OnBound callbacks=' "$client_log" ;;
     v1) grep -q 'V1 Completion sequence=' "$client_log" ;;
-    diagnostics) grep -q 'diagnostics: recent_panics=' "$client_log" ;;
+    diagnostics)
+      grep -q 'Completion sequence=' "$client_log"
+      grep -q 'Stats:' "$client_log"
+      ;;
     timeout) grep -q 'expected RequestTimeout occurred' "$client_log" ;;
-    panic) grep -q 'recovered Completion panic:' "$client_log" ;;
+    panic) grep -q 'application recovered its Completion panic:' "$client_log" ;;
     bind-reject) grep -q 'Bind rejected by demo allowlist' "$server_log" ;;
     v2-reject) grep -q 'Connect:' "$client_log" ;;
     server-panic)
-      grep -q 'expected peer callback panic terminated transport' "$client_log"
+      grep -q 'peer application recovered its own panic and returned failure' "$client_log"
       local seen=0
       for ((i=0; i<100; i++)); do
-        if grep -q 'first recovered callback="OnRequest"' "$server_log"; then seen=1; break; fi
+        if grep -q 'application recovered its OnRequest panic:' "$server_log"; then seen=1; break; fi
         sleep 0.05
       done
       [[ "$seen" == 1 ]] || { echo "server did not record OnRequest callback panic" >&2; return 1; }

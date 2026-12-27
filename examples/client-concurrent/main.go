@@ -1,5 +1,5 @@
 // Command client-concurrent demonstrates bounded concurrent Request/Response.
-// SendRequest success is local admission only, never a delivery guarantee.
+// RequestAsync success is local admission only, never a delivery guarantee.
 package main
 
 import (
@@ -50,14 +50,10 @@ func run(args []string) error {
 	// An outer deadline guarantees this demo terminates without a user signal.
 	workCtx, cancelWork := context.WithTimeout(ctx, time.Duration(*count+1)*(*timeout)+15*time.Second)
 	defer cancelWork()
-	client, err := neta.NewClient(
-		neta.WithClientAddress(*addr),
-		neta.WithClientSystemID(*systemID),
-		neta.WithClientSessionOptions(
-			neta.WithMaxOutstandingRequestsPerSession(uint32(*inflight)),
-			neta.WithRequestTimeout(*timeout),
-		),
-	)
+	client, err := neta.NewClient(neta.ClientConfig{
+		Address: *addr, SystemID: *systemID, BindType: neta.BindUniDirectional,
+		Session: neta.SessionConfig{Pending: *inflight, RequestTimeout: timeout},
+	})
 	if err != nil {
 		return fmt.Errorf("NewClient: %w", err)
 	}
@@ -74,9 +70,9 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("Connect: %w", err)
 	}
-	session, ok := client.CurrentSession()
+	conn, ok := client.Connection()
 	if !ok {
-		return fmt.Errorf("missing Bound Session")
+		return fmt.Errorf("missing Bound connection")
 	}
 
 	// Exactly inflight worker goroutines. Jobs are unbuffered and each
@@ -92,7 +88,7 @@ func run(args []string) error {
 			for id := range jobs {
 				payload := []byte(fmt.Sprintf("request-%04d", id))
 				resultCh := make(chan completion, 1)
-				sequence, sendErr := session.SendRequest(payload, func(r neta.Response, callbackErr error) {
+				sendErr := client.RequestAsync(workCtx, payload, func(r neta.Response, callbackErr error) {
 					resultCh <- completion{response: r, err: callbackErr}
 				})
 				if sendErr != nil {
@@ -101,22 +97,22 @@ func run(args []string) error {
 					continue
 				}
 				admitted.Add(1)
-				log.Printf("id=%d sequence=%d locally admitted; peer delivery not confirmed", id, sequence)
+				log.Printf("id=%d locally admitted; peer delivery not confirmed", id)
 				waitCtx, cancel := context.WithTimeout(workCtx, *timeout+time.Second)
 				select {
 				case result := <-resultCh:
 					if result.err != nil || result.response.Status != 0 ||
-						result.response.Sequence != sequence ||
+						result.response.Sequence == 0 || result.response.ConnectionID != conn.Info().ID ||
 						!bytes.Equal(result.response.Payload, append([]byte("echo: "), payload...)) {
 						failed.Add(1)
-						log.Printf("id=%d sequence=%d Completion status=%d err=%v payload=%q", id, sequence, result.response.Status, result.err, result.response.Payload)
+						log.Printf("id=%d sequence=%d Completion status=%d err=%v payload=%q", id, result.response.Sequence, result.response.Status, result.err, result.response.Payload)
 					} else {
 						successful.Add(1)
-						log.Printf("id=%d sequence=%d Completion OK", id, sequence)
+						log.Printf("id=%d sequence=%d Completion OK", id, result.response.Sequence)
 					}
 				case <-waitCtx.Done():
 					failed.Add(1)
-					log.Printf("id=%d sequence=%d Completion wait ended: %v (request may still be in flight)", id, sequence, waitCtx.Err())
+					log.Printf("id=%d Completion wait ended: %v (request may still be in flight)", id, waitCtx.Err())
 				}
 				cancel()
 			}

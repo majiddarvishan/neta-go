@@ -7,10 +7,10 @@ import (
 )
 
 // TestFacadeUpToDate fails when an exported identifier was added to, changed in
-// or removed from internal/core, or package_doc.txt was edited, without
+// or removed from internal/gofirst, or package_doc.txt was edited, without
 // regenerating the root neta.go (go generate ./... from the repository root).
 func TestFacadeUpToDate(t *testing.T) {
-	want, _, err := Generate("../core")
+	want, _, err := Generate("../gofirst")
 	if err != nil {
 		t.Fatal(err)
 	}

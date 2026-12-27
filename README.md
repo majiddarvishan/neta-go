@@ -1,134 +1,130 @@
 # neta-go
 
-**neta-go** is a Go library for TCP messaging with asynchronous callbacks, bounded queues, request/response correlation and configurable per-Session concurrency.
+**neta-go** is a stdlib-only Go library for bounded, callback-oriented TCP messaging.
+It provides Client / Server / Connection APIs, a Bind handshake, request/response
+correlation, one-way sends and owner-scoped callback workers. Go **1.23+** is required.
 
-It provides Client, Server and Session APIs without requiring applications to manage framing, connection readers/writers or callback worker pools.
+## Branch status: unreleased Go-first redesign
 
-## Features
+This branch exposes the approved **Go-first API**, not the released v1.3.0 API.
+The immutable released comparison reference is `v1.3.0` at
+`4ac9974e6a55fb84804657ee181d6f4ab324aa2f`. Installing the current release does not
+install this branch's API. There is no legacy-API compatibility shim.
 
-- TCP Client and Server with a Bind handshake, graceful Unbind and explicit Close.
-- Request/Response and one-way messages using raw byte payloads.
-- Bidirectional Sessions with Client and Server inbound Request callbacks (`WithClientOnRequestHandler` / `WithServerOnRequestHandler`).
-- Nonblocking queue admission with configurable Session and owner resource budgets.
-- Separate bounded Application, Completion and OnClose callback workers.
-- Optional Client reconnect without automatic message replay.
-- Configurable idle-only Enquire Link and operation deadlines.
-- Immutable, Session-scoped V1/V2 wire selection; **V2 is the default**.
+Implementation and local acceptance work follow the
+[approved six-phase plan](design/IMPLEMENTATION-PLAN.fa.md) and
+[canonical task tracker](.codex/TASKS.md). Phase 2 addresses connection ownership
+and identity; passing it does **not** qualify all message, recovery, panic handling
+or shutdown contracts in later phases. In particular, `OnInternalError` is a
+reserved API field: internal panic containment/report delivery is not implemented
+or qualified yet. Do not treat this branch as a release candidate.
 
-## Install
+No throughput, latency or retained-memory SLA is claimed. Heavy R5 evaluation and
+live C++ interoperability have not been performed for this redesign; the
+Performance Gate remains **DISABLED**.
 
-```bash
-go get github.com/majiddarvishan/neta-go
-```
-
-```go
-import neta "github.com/majiddarvishan/neta-go"
-```
-
-Requires Go **1.23+**; no third-party dependencies. `v1.3.0` is the current release ([notes](docs/releases/RELEASE_V1.3.0_NOTES.md)); full Phase Q performance and retained-memory qualification is still
-pending and no throughput/latency/memory SLA is claimed ([release notes](docs/releases/RELEASE_V1.1.0_NOTES.md)).
-
-## Quick start
+## Quick start (Go-first branch)
 
 ```go
-var server *neta.Server
-server, _ = neta.NewServer(
-	neta.WithServerListenAddress("127.0.0.1:2775"),
-	neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
-		_ = server.SendResponse(req, append([]byte("echo: "), req.Payload...), neta.StatusOK)
-	}),
-)
-_ = server.Start()
-defer server.Stop(context.Background())
+server, err := neta.NewServer(neta.ServerConfig{
+    ListenAddress: "127.0.0.1:2775",
+    Handlers: neta.Handlers{OnRequest: func(req neta.IncomingRequest) {
+        _ = req.Reply(append([]byte("echo: "), req.Payload...), neta.StatusOK)
+    }},
+})
+if err != nil { /* handle configuration error */ }
+if err := server.Start(); err != nil { /* handle listen error */ }
 
-client, _ := neta.NewClient(
-	neta.WithClientAddress("127.0.0.1:2775"),
-	neta.WithClientSystemID("quick-start"),
-)
-defer client.Stop(context.Background())
-
+client, err := neta.NewClient(neta.ClientConfig{
+    Address: "127.0.0.1:2775",
+    SystemID: "quick-start",
+    BindType: neta.BindUniDirectional,
+})
+if err != nil { /* handle configuration error */ }
 ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 defer cancel()
-_ = client.Connect(ctx)
-resp, err := client.Request(ctx, []byte("hello")) // resp.Payload == "echo: hello"
+if err := client.Connect(ctx); err != nil { /* handle connection error */ }
+resp, err := client.Request(ctx, []byte("hello"))
+// resp.Payload == "echo: hello" on success.
 ```
 
-The full, tested version is [example_quickstart_test.go](example_quickstart_test.go). Beyond
-the synchronous `Request`:
+Import `context`, `time` and `neta "github.com/majiddarvishan/neta-go"`.
+The full, executable example, including error handling and shutdown, is
+[example_quickstart_test.go](example_quickstart_test.go).
 
-- `client.SendRequest(payload, completion)` — asynchronous Request with a Completion callback.
-- `client.SendNoWait(payload)` — one-way message; `SendRequestOwned` / `SendNoWaitOwned` skip the payload copy.
-- `server.SendRequest(systemID, payload, completion)`, `server.SendNoWait(systemID, payload)`,
-  `server.Request(ctx, systemID, payload)` — send to one connection by its Bind SystemID.
-- `server.Connections()` / `server.Connection(systemID)` — read-only info about connected peers;
-  `server.CloseConnection(systemID)` / `server.UnbindConnection(ctx, systemID)` — end one connection.
-- `Stats()`, `WithClientLogger` / `WithServerLogger` (any `neta.Logger`: `*slog.Logger` or your own adapter), `WaitCallbacks(ctx)` — observability and shutdown.
-- `WithClientDialer` / `WithServerListener` — TLS or other transports.
+- `Request(ctx, payload, opts...)` waits for a correlated response.
+- `RequestAsync(ctx, payload, done, opts...)` returns only local admission status;
+  accepted work delivers one result through `func(Response, error)`.
+- `SendOneWay(payload)` reports local admission, not peer processing or delivery.
+- Server sends additionally take the destination `systemID`.
+- `Connection()` / `Connection(systemID)` selects a generation-bound handle.
+  An old handle, saved Reply or ResponseToken never targets its replacement.
+- `req.ResponseToken()` and `SendResponse(token, payload, status)` support delayed
+  responses on the original connection; the application prevents duplicate replies.
+- `Session`, `OwnerLimits` and `Workers` configure independent bounded resources.
+- `DialContext` / `Listener` support application-provided transports.
+- `Stats()` provides snapshots; logging belongs to the application.
 
-Most applications need only a handful of options; see [which options do I need?](docs/CONFIGURATION.md#which-options-do-i-need).
+Client bidirectional mode is the zero value and requires `Handlers.OnRequest`.
+Unidirectional Clients must omit that handler. Servers require it.
+Outgoing payloads are copied at successful admission. There is no public
+ownership-transfer send API. `WithMaxResponseBytes(n)` is a per-request option
+with payload bounds `1..1048566`; omit it for the maximum frame budget.
 
-Runnable programs:
+Use a bounded context for `Stop(ctx)` and call `WaitCallbacks(ctx)` separately
+from outside callbacks. A callback must never wait directly or indirectly for
+itself. The application must recover its own callback panics in that callback's
+goroutine; the library does not swallow them.
+
+## Wire versions
+
+Both versions use a 10-byte big-endian header and a maximum total frame of 1 MiB.
+V2 is the default. V1 Bind SystemID has at most 19 bytes plus a terminating NUL;
+V2 allows 20 NUL-free bytes. Sequence zero is invalid.
+
+```go
+client, err := neta.NewClient(neta.ClientConfig{
+    Address: "127.0.0.1:2775", SystemID: "example",
+    Version: neta.ProtocolV1, BindType: neta.BindUniDirectional,
+})
+```
+
+A default Server accepts both versions. A V1-only Server rejects V2; there is no
+automatic fallback. Busy is a bodyless transport rejection and requires explicit
+peer agreement (`ClientConfig.BusyAgreed` / `ServerConfig.BusyPeers`), not merely
+a successful Bind or matching version. Application Reply cannot emit StatusBusy.
+
+## Examples and documentation
+
+[Runnable example guide](examples/README.md) ·
+[Approved API contract](design/PUBLIC-API.fa.md) ·
+[Architecture](design/ARCHITECTURE.fa.md) ·
+[Implementation status](.codex/TASKS.md)
 
 ```bash
 go run ./examples/server -listen 127.0.0.1:2775
+```
+
+```bash
 go run ./examples/client -addr 127.0.0.1:2775 -system-id neta-example-client
 ```
 
-## Session protocol versions
-
-Both versions use the same 10-byte Frame Header and Stream payload representation. Each Session fixes its version once.
-
-| | V1 | V2 (default) |
-|---|---|---|
-| Bind body | BindType + SystemID + terminating NUL | BindType + SystemID, no terminator |
-| Maximum SystemID | 19 bytes | 20 bytes |
-| Header / Stream | Unchanged | Unchanged |
-
-Choose V1 explicitly when connecting to a V1-only peer:
-
-```go
-client, err := neta.NewClient(
-    neta.WithClientAddress("127.0.0.1:2775"),
-    neta.WithClientSystemID("example"),
-    neta.WithClientSessionOptions(neta.WithProtocolVersion(neta.ProtocolVersionV1)),
-)
-```
-
-A default V2 Server accepts V1 or V2 Bind requests and replies using the detected version. A V1-only Server rejects V2. There is no automatic fallback or version-negotiation exchange. `Session.ProtocolVersion()` returns the effective version.
-
-See the [wire protocol reference](docs/PROTOCOL.md) for the full Frame structure, commands, boundaries and version semantics.
-
-The [example guide](examples/README.md) covers CLI/JSON configuration, concurrent Client/Server workloads, reconnect, explicit V1 and Diagnostics.
-
-For multiple connected peers and application-selected routing, see the [generic peer-router Server example](examples/server-peer-router/README.md) and [paired bidirectional Client](examples/client-peer-router/main.go). Both Client and Server can now handle and respond to inbound Requests.
+The documents under `docs/` describe the released reference unless explicitly
+marked otherwise. Their old functional options / Session API are not the API of
+this branch. Release notes and historical performance evidence remain unchanged.
 
 ## Development
 
 ```bash
-make verify       # format, vet, unit tests and race detector
-make smoke        # coverage and paired Client/Server example smoke
-make perf-smoke   # short benchmark
-make benchmark    # full benchmarks, profiling and memory soak
-make soak         # memory stability soak (NETA_SOAK_SECONDS=300..600)
+make ci
 ```
 
-Generated logs and profiles live in ignored `artifacts/` directories.
+This runs local formatting, vet, uncached unit/race tests, paired example smoke
+and pinned C++ golden codec checks. Generated evidence belongs in ignored
+`artifacts/`. Heavy benchmark, soak and R5 runs require separate authorization.
+The old engine remains under `internal/core` for reference tests; root `neta.go`
+is generated from `internal/gofirst` using `go generate ./...`.
 
-## Documentation
+## License
 
-- [Documentation index and current status](docs/README.md)
-- [Public API](docs/API.md)
-- [Configuration](docs/CONFIGURATION.md)
-- [Lifecycle and callbacks](docs/LIFECYCLE.md)
-- [Wire protocol](docs/PROTOCOL.md)
-- [Go and platform support](docs/SUPPORT.md)
-- [Performance qualification methodology](docs/PERFORMANCE_QUALIFICATION.md)
-- [Release readiness and pending approval gates](docs/RELEASE_READINESS.md)
-- [Changelog](CHANGELOG.md)
-- [Implementation tasks](.codex/TASKS.md)
-
-## Status and license
-
-`v1.3.0` is the current release; Phase Q qualification is in progress ([status](docs/README.md)).
-
-Licensed under [Apache-2.0](LICENSE), Copyright 2026 Majid Darvishan. Commercial and proprietary use is permitted subject to the license conditions.
+[Apache-2.0](LICENSE), Copyright 2026 Majid Darvishan.

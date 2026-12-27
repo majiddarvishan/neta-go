@@ -182,7 +182,18 @@ type connector struct {
 }
 
 func (c *connector) connect(ctx context.Context) (connection, error) {
+	return c.connectMode(ctx, false)
+}
+
+func (c *connector) connectMode(ctx context.Context, automatic bool) (connection, error) {
 	c.mu.Lock()
+	c.owner.mu.Lock()
+	if !automatic && c.owner.messages != nil && c.owner.messages.reconnecting {
+		c.owner.mu.Unlock()
+		c.mu.Unlock()
+		return connection{}, ErrReconnectInProgress
+	}
+	c.owner.mu.Unlock()
 	if c.trying {
 		c.mu.Unlock()
 		return connection{}, errConnecting
@@ -199,7 +210,7 @@ func (c *connector) connect(ctx context.Context) (connection, error) {
 		c.mu.Unlock()
 	}()
 	c.owner.mu.Lock()
-	if c.owner.stopped {
+	if c.owner.stopped || c.owner.stopping {
 		c.owner.mu.Unlock()
 		return connection{}, errStopped
 	}

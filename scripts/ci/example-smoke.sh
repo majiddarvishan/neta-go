@@ -83,7 +83,7 @@ CLIENT_PID="$!"
 READY=0
 for _ in {1..100}; do
   if grep -q "Completion sequence=" "$CLIENT_LOG" 2>/dev/null \
-    && grep -q "one-way sequence=" "$CLIENT_LOG" 2>/dev/null \
+    && grep -q "one-way admitted locally" "$CLIENT_LOG" 2>/dev/null \
     && grep -q "one-way event sequence=" "$SERVER_LOG" 2>/dev/null; then
     READY=1
     break

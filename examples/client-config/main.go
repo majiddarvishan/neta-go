@@ -1,6 +1,4 @@
-// Command client-config demonstrates strict optional JSON + explicit CLI
-// overrides mapped to the public neta Client/Session Functional Options.
-// Successful SendRequest means local admission, not peer delivery.
+// Command client-config maps strict JSON and CLI overrides to ClientConfig.
 package main
 
 import (
@@ -143,98 +141,82 @@ func parseClientArgs(args []string) (clientConfig, error) {
 	return config, nil
 }
 
-func clientOptions(config clientConfig) ([]neta.ClientOption, error) {
-	address := "127.0.0.1:2775"
+func clientSettings(config clientConfig) (neta.ClientConfig, error) {
+	settings := neta.ClientConfig{Address: "127.0.0.1:2775", SystemID: "neta-client-config", BindType: neta.BindUniDirectional}
 	if config.Address != nil {
-		address = *config.Address
+		settings.Address = *config.Address
 	}
-	systemID := "neta-client-config"
 	if config.SystemID != nil {
-		systemID = *config.SystemID
-	}
-	options := []neta.ClientOption{
-		neta.WithClientAddress(address),
-		neta.WithClientSystemID(systemID),
+		settings.SystemID = *config.SystemID
 	}
 	if config.BindType != nil {
 		switch strings.ToLower(*config.BindType) {
 		case "bi":
-			options = append(options, neta.WithClientBindType(neta.BindTypeBiDirectional))
+			settings.BindType = neta.BindBiDirectional
 		case "uni":
-			options = append(options, neta.WithClientBindType(neta.BindTypeUniDirectional))
+			settings.BindType = neta.BindUniDirectional
 		default:
-			return nil, fmt.Errorf("bind_type: expected bi or uni, got %q", *config.BindType)
+			return neta.ClientConfig{}, fmt.Errorf("bind_type: expected bi or uni, got %q", *config.BindType)
 		}
 	}
-	sessionOptions := []neta.SessionOption{}
+	if settings.BindType == neta.BindBiDirectional {
+		settings.Handlers.OnRequest = func(req neta.IncomingRequest) {
+			if err := req.Reply(append([]byte("echo: "), req.Payload...), neta.StatusOK); err != nil {
+				log.Printf("Reply: %v", err)
+			}
+		}
+	}
 	if config.ProtocolVersion != nil {
 		switch strings.ToLower(*config.ProtocolVersion) {
 		case "v1":
-			sessionOptions = append(sessionOptions, neta.WithProtocolVersion(neta.ProtocolVersionV1))
+			settings.Version = neta.ProtocolV1
 		case "v2":
-			sessionOptions = append(sessionOptions, neta.WithProtocolVersion(neta.ProtocolVersionV2))
+			settings.Version = neta.ProtocolV2
 		default:
-			return nil, fmt.Errorf("protocol_version: expected v1 or v2, got %q", *config.ProtocolVersion)
+			return neta.ClientConfig{}, fmt.Errorf("protocol_version: expected v1 or v2, got %q", *config.ProtocolVersion)
 		}
 	}
-	parseDuration := func(name string, value *string) (time.Duration, error) {
-		duration, err := time.ParseDuration(*value)
-		if err != nil {
-			return 0, fmt.Errorf("%s %q: %w", name, *value, err)
+	for _, field := range []struct {
+		name   string
+		raw    *string
+		target **time.Duration
+	}{
+		{"connect_timeout", config.ConnectTimeout, &settings.ConnectTimeout},
+		{"bind_response_timeout", config.BindResponseTimeout, &settings.BindTimeout},
+		{"request_timeout", config.RequestTimeout, &settings.Session.RequestTimeout},
+		{"write_timeout", config.WriteTimeout, &settings.Session.WriteTimeout},
+		{"enquire_link_idle_interval", config.EnquireIdle, &settings.Session.EnquireIdle},
+	} {
+		if field.raw != nil {
+			d, err := time.ParseDuration(*field.raw)
+			if err != nil {
+				return neta.ClientConfig{}, fmt.Errorf("%s %q: %w", field.name, *field.raw, err)
+			}
+			*field.target = &d
 		}
-		return duration, nil
-	}
-	if config.ConnectTimeout != nil {
-		d, err := parseDuration("connect_timeout", config.ConnectTimeout)
-		if err != nil {
-			return nil, err
-		}
-		options = append(options, neta.WithConnectTimeout(d))
-	}
-	if config.BindResponseTimeout != nil {
-		d, err := parseDuration("bind_response_timeout", config.BindResponseTimeout)
-		if err != nil {
-			return nil, err
-		}
-		options = append(options, neta.WithBindResponseTimeout(d))
-	}
-	if config.RequestTimeout != nil {
-		d, err := parseDuration("request_timeout", config.RequestTimeout)
-		if err != nil {
-			return nil, err
-		}
-		sessionOptions = append(sessionOptions, neta.WithRequestTimeout(d))
-	}
-	if config.WriteTimeout != nil {
-		d, err := parseDuration("write_timeout", config.WriteTimeout)
-		if err != nil {
-			return nil, err
-		}
-		sessionOptions = append(sessionOptions, neta.WithWriteTimeout(d))
-	}
-	if config.EnquireIdle != nil {
-		d, err := parseDuration("enquire_link_idle_interval", config.EnquireIdle)
-		if err != nil {
-			return nil, err
-		}
-		sessionOptions = append(sessionOptions, neta.WithEnquireLinkIdleInterval(d))
 	}
 	if config.MaxOutstanding != nil {
-		sessionOptions = append(sessionOptions, neta.WithMaxOutstandingRequestsPerSession(*config.MaxOutstanding))
-	}
-	if len(sessionOptions) > 0 {
-		options = append(options, neta.WithClientSessionOptions(sessionOptions...))
+		if *config.MaxOutstanding == 0 || *config.MaxOutstanding > 512 {
+			return neta.ClientConfig{}, fmt.Errorf("max_outstanding_requests_per_session must be 1..512")
+		}
+		settings.Session.Pending = int(*config.MaxOutstanding)
 	}
 	if config.AutoReconnect != nil {
-		options = append(options, neta.WithAutoReconnect(*config.AutoReconnect))
+		settings.Reconnect.Enabled = *config.AutoReconnect
 	}
 	if config.ApplicationWorkers != nil {
-		options = append(options, neta.WithClientApplicationWorkers(*config.ApplicationWorkers))
+		if *config.ApplicationWorkers == 0 || *config.ApplicationWorkers > 512 {
+			return neta.ClientConfig{}, fmt.Errorf("application_workers must be 1..512")
+		}
+		settings.Workers.Application = int(*config.ApplicationWorkers)
 	}
 	if config.MaxRetainedAppBytes != nil {
-		options = append(options, neta.WithClientMaxRetainedApplicationBytes(*config.MaxRetainedAppBytes))
+		if *config.MaxRetainedAppBytes == 0 || *config.MaxRetainedAppBytes > uint64(^uint64(0)>>1) {
+			return neta.ClientConfig{}, fmt.Errorf("max_retained_application_bytes must be a positive int64")
+		}
+		settings.OwnerLimits.ApplicationBytes = int64(*config.MaxRetainedAppBytes)
 	}
-	return options, nil
+	return settings, nil
 }
 
 func run(ctx context.Context, args []string) error {
@@ -242,14 +224,14 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts, err := clientOptions(config)
+	settings, err := clientSettings(config)
 	if err != nil {
 		return err
 	}
-	opts = append(opts, neta.WithClientOnBoundHandler(func(s *neta.Session) {
-		log.Printf("bound: version=%d system_id=%q", s.ProtocolVersion(), s.SystemID())
-	}))
-	client, err := neta.NewClient(opts...)
+	settings.Handlers.OnBound = func(conn neta.Connection) {
+		log.Printf("bound: version=%d connection_id=%d", conn.Info().Peer.Version, conn.Info().ID)
+	}
+	client, err := neta.NewClient(settings)
 	if err != nil {
 		return fmt.Errorf("validate client config: %w", err)
 	}
@@ -266,9 +248,9 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("Connect: %w", err)
 	}
-	session, ok := client.CurrentSession()
+	conn, ok := client.Connection()
 	if !ok {
-		return fmt.Errorf("Connect returned no Bound Session")
+		return fmt.Errorf("Connect returned no Bound connection")
 	}
 
 	type result struct {
@@ -276,20 +258,20 @@ func run(ctx context.Context, args []string) error {
 		err      error
 	}
 	resultCh := make(chan result, 1)
-	seq, err := session.SendRequest([]byte("hello from client-config"), func(r neta.Response, completionErr error) {
+	err = client.RequestAsync(ctx, []byte("hello from client-config"), func(r neta.Response, completionErr error) {
 		resultCh <- result{response: r, err: completionErr}
 	})
 	if err != nil {
-		return fmt.Errorf("SendRequest: %w", err)
+		return fmt.Errorf("RequestAsync: %w", err)
 	}
-	log.Printf("Request sequence=%d admitted locally (not a delivery receipt)", seq)
+	log.Printf("Request admitted locally (not a delivery receipt)")
 	select {
 	case r := <-resultCh:
 		if r.err != nil {
-			return fmt.Errorf("Completion sequence=%d: %w", seq, r.err)
+			return fmt.Errorf("Completion: %w", r.err)
 		}
-		if r.response.Status != 0 {
-			return fmt.Errorf("Completion sequence=%d status=%d", seq, r.response.Status)
+		if r.response.Status != neta.StatusOK || r.response.Sequence == 0 || r.response.ConnectionID != conn.Info().ID {
+			return fmt.Errorf("Completion sequence=%d status=%d", r.response.Sequence, r.response.Status)
 		}
 		log.Printf("Completion sequence=%d payload=%q", r.response.Sequence, r.response.Payload)
 		return nil

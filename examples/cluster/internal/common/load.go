@@ -19,9 +19,8 @@ type LoadSpec struct {
 	PayloadSize int
 }
 
-// SendFunc admits one asynchronous Request (Client.SendRequest or a
-// Server.SendRequest bound to one SystemID).
-type SendFunc func(payload []byte, completion neta.CompletionHandler) (uint32, error)
+// SendFunc admits one RequestAsync to the sender's selected destination.
+type SendFunc func(context.Context, []byte, neta.Completion) error
 
 // LoadResult summarises a finished run.
 type LoadResult struct {
@@ -29,14 +28,7 @@ type LoadResult struct {
 	Elapsed time.Duration
 }
 
-// RunLoad sends Requests with at most spec.Inflight outstanding, pacing to the
-// rate when one is set, and returns after every admitted Request completed.
-//
-// Performance notes: one payload buffer is shared by all sends; SendRequest
-// snapshots it, so nothing is allocated per message except the completion
-// closure. Backpressure (ErrQueueFull, ErrCapacity) means the library's
-// bounded queues are full: the sender pauses briefly and retries instead of
-// spinning or growing memory.
+// RunLoad bounds in-flight Requests and waits for every admitted Completion.
 func RunLoad(ctx context.Context, spec LoadSpec, send SendFunc, m *Metrics) LoadResult {
 	if spec.Inflight <= 0 {
 		spec.Inflight = 1
@@ -76,7 +68,7 @@ func RunLoad(ctx context.Context, spec LoadSpec, send SendFunc, m *Metrics) Load
 		}
 		begin := time.Now()
 		wg.Add(1)
-		_, err := send(payload, func(_ neta.Response, err error) {
+		err := send(ctx, payload, func(_ neta.Response, err error) {
 			if err != nil {
 				m.Failed.Add(1)
 			} else {
@@ -93,7 +85,7 @@ func RunLoad(ctx context.Context, spec LoadSpec, send SendFunc, m *Metrics) Load
 		}
 		wg.Done()
 		<-slots
-		if errors.Is(err, neta.ErrQueueFull) || errors.Is(err, neta.ErrCapacity) {
+		if errors.Is(err, neta.ErrCapacity) {
 			m.Backpressure.Add(1)
 			pause(ctx, 200*time.Microsecond)
 			continue
@@ -122,7 +114,7 @@ func SendWithRetry(send func() error, limit time.Duration) error {
 	deadline := time.Now().Add(limit)
 	for {
 		err := send()
-		if err == nil || !(errors.Is(err, neta.ErrQueueFull) || errors.Is(err, neta.ErrCapacity)) || time.Now().After(deadline) {
+		if err == nil || !(errors.Is(err, neta.ErrCapacity)) || time.Now().After(deadline) {
 			return err
 		}
 		time.Sleep(100 * time.Microsecond)

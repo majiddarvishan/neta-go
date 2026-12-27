@@ -65,7 +65,7 @@ func New(config *goconfig.Manager) (*App, error) {
 	if a.connectTimeout, err = common.Duration(clientCfg, "connect_timeout", 5*time.Second); err != nil {
 		return fail(err)
 	}
-	sessionOptions, err := common.SessionOptions(common.Child(clientCfg, "session"))
+	sessionOptions, err := common.SessionSettings(common.Child(clientCfg, "session"))
 	if err != nil {
 		return fail(err)
 	}
@@ -84,27 +84,31 @@ func New(config *goconfig.Manager) (*App, error) {
 		if m.address = addresses[m.server]; m.address == "" {
 			return fail(fmt.Errorf("client %s: unknown server %q", m.name, m.server))
 		}
-		options := []neta.ClientOption{
-			neta.WithClientAddress(m.address),
-			neta.WithClientSystemID(m.name),
-			neta.WithClientBindType(neta.BindTypeBiDirectional),
-			neta.WithClientLogger(libLog),
-			neta.WithAutoReconnect(common.Bool(clientCfg, "auto_reconnect", true)),
-			neta.WithConnectTimeout(a.connectTimeout),
-			neta.WithClientWorkers(common.Workers(common.Child(clientCfg, "workers"))),
-			neta.WithClientSessionOptions(sessionOptions...),
-			// Answer Requests the server sends to this Client.
-			neta.WithClientOnRequestHandler(func(s *neta.Session, req neta.Request) {
-				err := common.SendWithRetry(func() error { return s.SendResponse(req.Sequence, req.Payload, neta.StatusOK) }, time.Second)
+		settings := neta.ClientConfig{
+			Address: m.address, SystemID: m.name, BindType: neta.BindBiDirectional,
+			ConnectTimeout: &a.connectTimeout,
+			Reconnect:      neta.ReconnectConfig{Enabled: common.Bool(clientCfg, "auto_reconnect", true)},
+			Workers:        common.Workers(common.Child(clientCfg, "workers")), Session: sessionOptions,
+			OwnerLimits: neta.OwnerLimits{Pending: common.Int(clientCfg, "max_outstanding_requests", 0)},
+			Handlers: neta.Handlers{OnRequest: func(req neta.IncomingRequest) {
+				err := common.SendWithRetry(func() error { return req.Reply(req.Payload, neta.StatusOK) }, time.Second)
 				if err == nil {
 					m.served.Add(1)
 				}
-			}),
+			}},
 		}
-		if v := common.Int(clientCfg, "max_outstanding_requests", 0); v > 0 {
-			options = append(options, neta.WithClientMaxOutstandingRequests(uint32(v)))
+		if libLog != nil {
+			settings.Handlers.OnBound = func(conn neta.Connection) {
+				libLog.Info("transport bound", "client", m.name, "connection_id", uint64(conn.Info().ID))
+			}
+			settings.Handlers.OnClose = func(info neta.ConnectionInfo, cause error) {
+				libLog.Info("transport closed", "client", m.name, "connection_id", uint64(info.ID), "cause", cause)
+			}
+			settings.Handlers.OnInternalError = func(e neta.InternalError) {
+				libLog.Error("transport internal error", "client", m.name, "scope", e.Scope, "cause", e.Cause, "stack", string(e.Stack))
+			}
 		}
-		if m.client, err = neta.NewClient(options...); err != nil {
+		if m.client, err = neta.NewClient(settings); err != nil {
 			return fail(fmt.Errorf("client %s: %w", m.name, err))
 		}
 		a.members[m.name] = m
@@ -199,7 +203,9 @@ func (a *App) Load(ctx context.Context, senders []string, spec common.LoadSpec) 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			r := common.RunLoad(ctx, spec, m.client.SendRequest, &m.metrics)
+			r := common.RunLoad(ctx, spec, func(sendCtx context.Context, payload []byte, done neta.Completion) error {
+				return m.client.RequestAsync(sendCtx, payload, done)
+			}, &m.metrics)
 			mu.Lock()
 			results[m.name] = r
 			mu.Unlock()
@@ -262,7 +268,7 @@ func (a *App) Report(ctx context.Context) {
 		}
 		connected := 0
 		for _, m := range a.members {
-			if _, ok := m.client.CurrentSession(); ok {
+			if _, ok := m.client.Connection(); ok {
 				connected++
 			}
 		}
@@ -286,6 +292,9 @@ func (a *App) Stop(ctx context.Context) {
 			defer wg.Done()
 			if err := m.client.Stop(ctx); err != nil {
 				a.log.Warn("client stop", "client", m.name, "err", err)
+			}
+			if err := m.client.WaitCallbacks(context.Background()); err != nil {
+				a.log.Warn("client callbacks", "client", m.name, "err", err)
 			}
 		}()
 	}
@@ -320,7 +329,7 @@ func (a *App) RunConsole(ctx context.Context, in io.Reader, quit func()) {
 		case "list":
 			for _, name := range a.order {
 				m := a.members[name]
-				_, bound := m.client.CurrentSession()
+				_, bound := m.client.Connection()
 				fmt.Fprintf(out, "%-16s server=%-8s %-22s bound=%t\n", name, m.server, m.address, bound)
 			}
 		case "send":

@@ -30,15 +30,15 @@ func TestBindValidatorConfigErrors(t *testing.T) {
 }
 
 func TestBindRejectsUnauthorizedAndConcurrentDuplicate(t *testing.T) {
-	server, err := neta.NewServer(
-		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithBindValidator(func(info neta.BindInfo) error {
+	server, err := neta.NewServer(neta.ServerConfig{ListenAddress: "127.0.0.1:0",
+		ValidateBind: func(_ context.Context, info neta.BindInfo) error {
 			if info.SystemID != "approved" {
 				return fmt.Errorf("demo identity denied")
 			}
 			return nil
-		}),
-	)
+		},
+		Handlers: neta.Handlers{OnRequest: func(req neta.IncomingRequest) { _ = req.Reply(req.Payload, neta.StatusOK) }},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestBindRejectsUnauthorizedAndConcurrentDuplicate(t *testing.T) {
 	}()
 	connect := func(id string, expectSuccess bool) *neta.Client {
 		t.Helper()
-		client, err := neta.NewClient(neta.WithClientAddress(server.Addr().String()), neta.WithClientSystemID(id))
+		client, err := neta.NewClient(neta.ClientConfig{Address: server.Addr().String(), SystemID: id, BindType: neta.BindUniDirectional})
 		if err != nil {
 			t.Fatal(err)
 		}

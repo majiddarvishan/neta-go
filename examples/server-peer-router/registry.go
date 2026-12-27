@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -49,7 +50,7 @@ func newPeerRegistry(cfg demoConfig) *peerRegistry {
 }
 
 func (r *peerRegistry) validateBind(info neta.BindInfo) error {
-	if info.BindType != uint8(neta.BindTypeBiDirectional) {
+	if info.BindType != neta.BindBiDirectional {
 		return fmt.Errorf("internal peer link requires a bidirectional neta Bind")
 	}
 	if _, known := r.bindToPeer[info.SystemID]; !known {
@@ -61,8 +62,8 @@ func (r *peerRegistry) validateBind(info neta.BindInfo) error {
 }
 
 func (r *peerRegistry) online(systemID string) bool {
-	info, ok := r.server.Connection(systemID)
-	return ok && info.State == neta.SessionStateBound
+	conn, ok := r.server.Connection(systemID)
+	return ok && conn.Info().State == "bound"
 }
 
 func (r *peerRegistry) lookup(routeKey string) (string, string, error) {
@@ -79,29 +80,28 @@ func (r *peerRegistry) lookup(routeKey string) (string, string, error) {
 
 // dispatch locally admits exactly one Request to exactly one configured peer.
 // Never replay on an ambiguous result, disconnect or reconnect.
-func (r *peerRegistry) dispatch(routeKey string, payload []byte, completion neta.CompletionHandler) (string, uint32, error) {
+func (r *peerRegistry) dispatch(ctx context.Context, routeKey string, payload []byte, completion neta.Completion) (string, error) {
 	if completion == nil {
-		return "", 0, errors.New("completion must not be nil")
+		return "", errors.New("completion must not be nil")
 	}
 	peerID, systemID, err := r.lookup(routeKey)
 	if err != nil {
-		return peerID, 0, err
+		return peerID, err
 	}
 	select {
 	case r.inflight <- struct{}{}:
 	default:
-		return peerID, 0, errDispatchBusy
+		return peerID, errDispatchBusy
 	}
-	seq, err := r.server.SendRequest(systemID, payload, func(resp neta.Response, completionErr error) {
+	err = r.server.RequestAsync(ctx, systemID, payload, func(resp neta.Response, completionErr error) {
 		defer func() { <-r.inflight }()
 		completion(resp, completionErr)
 	})
 	if err != nil {
 		<-r.inflight
-		return peerID, 0, err
+		return peerID, err
 	}
-	// Success is local queue admission, NOT delivery or durable application ACK.
-	return peerID, seq, nil
+	return peerID, nil
 }
 
 func (r *peerRegistry) peers() []peerSnapshot {

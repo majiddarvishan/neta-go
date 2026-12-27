@@ -67,14 +67,11 @@ func TestConfigRejectsUnsafeOrUnroutablePeers(t *testing.T) {
 
 func connectTestPeer(t *testing.T, addr, bindID string) *neta.Client {
 	t.Helper()
-	client, err := neta.NewClient(
-		neta.WithClientAddress(addr),
-		neta.WithClientSystemID(bindID),
-		neta.WithClientBindType(neta.BindTypeBiDirectional),
-		neta.WithClientOnRequestHandler(func(s *neta.Session, request neta.Request) {
-			_ = s.SendResponse(request.Sequence, append([]byte("ack:"), request.Payload...), 0)
-		}),
-	)
+	client, err := neta.NewClient(neta.ClientConfig{Address: addr, SystemID: bindID, BindType: neta.BindBiDirectional,
+		Handlers: neta.Handlers{OnRequest: func(request neta.IncomingRequest) {
+			_ = request.Reply(append([]byte("ack:"), request.Payload...), neta.StatusOK)
+		}},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,24 +139,24 @@ func TestTwoPeersBoundAndRoutedWithoutFallback(t *testing.T) {
 		err      error
 	}, 1)
 	release := make(chan struct{})
-	peerID, seq, err := registry.dispatch("east", []byte("from-peer-router"), func(response neta.Response, resultErr error) {
+	peerID, err := registry.dispatch(context.Background(), "east", []byte("from-peer-router"), func(response neta.Response, resultErr error) {
 		defer func() { <-release }()
 		completion <- struct {
 			response neta.Response
 			err      error
 		}{response, resultErr}
 	})
-	if err != nil || seq == 0 || peerID != "peer-east-01" {
-		t.Fatalf("dispatch got peer=%q seq=%d err=%v", peerID, seq, err)
+	if err != nil || peerID != "peer-east-01" {
+		t.Fatalf("dispatch got peer=%q err=%v", peerID, err)
 	}
 	// The first Completion retains the bounded global in-flight credit until
 	// the application callback returns; another route must not bypass it.
-	if _, _, err := registry.dispatch("west", []byte("second"), func(neta.Response, error) {}); !errors.Is(err, errDispatchBusy) {
+	if _, err := registry.dispatch(context.Background(), "west", []byte("second"), func(neta.Response, error) {}); !errors.Is(err, errDispatchBusy) {
 		t.Fatalf("bounded inflight: got %v", err)
 	}
 	select {
 	case got := <-completion:
-		if got.err != nil || got.response.Sequence != seq || string(got.response.Payload) != "ack:from-peer-router" {
+		if got.err != nil || got.response.Sequence == 0 || string(got.response.Payload) != "ack:from-peer-router" {
 			t.Fatalf("unexpected bidirectional Completion: %+v", got)
 		}
 	case <-time.After(3 * time.Second):
@@ -186,13 +183,13 @@ func TestTwoPeersBoundAndRoutedWithoutFallback(t *testing.T) {
 
 func TestBindRejectsUnknownAndUnidirectionalPeers(t *testing.T) {
 	registry := newPeerRegistry(defaults())
-	if err := registry.validateBind(neta.BindInfo{SystemID: "unknown", BindType: uint8(neta.BindTypeBiDirectional)}); err == nil {
+	if err := registry.validateBind(neta.BindInfo{SystemID: "unknown", BindType: neta.BindBiDirectional}); err == nil {
 		t.Fatal("unknown identity accepted")
 	}
-	if err := registry.validateBind(neta.BindInfo{SystemID: "peer-east", BindType: uint8(neta.BindTypeUniDirectional)}); err == nil {
+	if err := registry.validateBind(neta.BindInfo{SystemID: "peer-east", BindType: neta.BindUniDirectional}); err == nil {
 		t.Fatal("unidirectional peer accepted")
 	}
-	if err := registry.validateBind(neta.BindInfo{SystemID: "peer-east", BindType: uint8(neta.BindTypeBiDirectional)}); err != nil {
+	if err := registry.validateBind(neta.BindInfo{SystemID: "peer-east", BindType: neta.BindBiDirectional}); err != nil {
 		t.Fatal(err)
 	}
 }

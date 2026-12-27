@@ -5,22 +5,14 @@ import (
 	"time"
 
 	"github.com/majiddarvishan/fluxlog"
-	"github.com/majiddarvishan/neta-go"
 	"github.com/rs/zerolog"
 )
 
-// fluxlogAdapter lets a *fluxlog.Logger serve as a neta.Logger.
-//
-// neta calls Logger methods with a constant message and alternating
-// key/value pairs (the log/slog convention). fluxlog exposes zerolog-style
-// chained events instead, so the adapter turns each pair into a typed
-// zerolog field. The same pattern works for zap, zerolog, logrus, etc.
 type fluxlogAdapter struct {
 	logger *fluxlog.Logger
 }
 
-// Compile-time check that the adapter satisfies the library interface.
-var _ neta.Logger = fluxlogAdapter{}
+var _ applicationLogger = fluxlogAdapter{}
 
 func newFluxlogAdapter(logger *fluxlog.Logger) fluxlogAdapter {
 	return fluxlogAdapter{logger: logger}

@@ -22,49 +22,32 @@ func buildServer(cfg demoConfig, registry *peerRegistry) (*neta.Server, error) {
 	frameTimeout, _ := time.ParseDuration(cfg.FrameTimeout)
 	writeTimeout, _ := time.ParseDuration(cfg.WriteTimeout)
 	reqTimeout, _ := time.ParseDuration(cfg.RequestTimeout)
-	version := neta.ProtocolVersionV2
+	settings := neta.ServerConfig{
+		ListenAddress: cfg.ListenAddress, BindTimeout: &preBind,
+		MaxBound: int(cfg.MaxBoundSessions), MaxPreBind: int(cfg.MaxPendingPreBind),
+		Workers:      neta.WorkerConfig{Application: int(cfg.ApplicationWorkers), Completion: int(cfg.CompletionWorkers), Lifecycle: int(cfg.OnCloseWorkers)},
+		OwnerLimits:  neta.OwnerLimits{CloseSlots: int(cfg.OnCloseCredits), OutboundQueueBytes: int64(cfg.QueueBytes), OutboundQueueFrames: int(cfg.QueueFrames)},
+		Session:      neta.SessionConfig{FrameAssemblyTimeout: &frameTimeout, WriteTimeout: &writeTimeout, RequestTimeout: &reqTimeout, ApplicationConcurrency: int(cfg.AppConcurrency), InboundQueueFrames: int(cfg.MaxIncomingFrames)},
+		ValidateBind: func(_ context.Context, info neta.BindInfo) error { return registry.validateBind(info) },
+		Handlers: neta.Handlers{
+			OnBound: func(conn neta.Connection) { log.Printf("peer Bound: bind_id=%q", conn.Info().Peer.SystemID) },
+			OnClose: func(info neta.ConnectionInfo, cause error) {
+				log.Printf("peer Closed: bind_id=%q cause=%v", info.Peer.SystemID, cause)
+			},
+			OnRequest: func(r neta.IncomingRequest) {
+				if bytes.HasPrefix(r.Payload, []byte("event:")) {
+					return
+				}
+				if err := r.Reply(append([]byte("echo: "), r.Payload...), neta.StatusOK); err != nil {
+					log.Printf("demo response failed: %v", err)
+				}
+			},
+		},
+	}
 	if cfg.ProtocolVersion == "v1" {
-		version = neta.ProtocolVersionV1
+		settings.Versions = []neta.ProtocolVersion{neta.ProtocolV1}
 	}
-	options := []neta.ServerOption{
-		neta.WithServerListenAddress(cfg.ListenAddress),
-		neta.WithServerPreBindHandshakeTimeout(preBind),
-		neta.WithServerMaxBoundSessions(cfg.MaxBoundSessions),
-		neta.WithServerMaxPendingPreBindSessions(cfg.MaxPendingPreBind),
-		neta.WithServerApplicationWorkers(cfg.ApplicationWorkers),
-		neta.WithServerCompletionWorkers(cfg.CompletionWorkers),
-		neta.WithServerOnCloseWorkers(cfg.OnCloseWorkers),
-		neta.WithServerOnCloseEventCredits(cfg.OnCloseCredits),
-		neta.WithServerMaxAggregateQueuedApplicationBytes(cfg.QueueBytes),
-		neta.WithServerMaxAggregateQueuedApplicationFrames(cfg.QueueFrames),
-		neta.WithServerSessionOptions(
-			neta.WithProtocolVersion(version),
-			neta.WithFrameAssemblyTimeout(frameTimeout),
-			neta.WithWriteTimeout(writeTimeout),
-			neta.WithRequestTimeout(reqTimeout),
-			neta.WithApplicationCallbackConcurrency(cfg.AppConcurrency),
-			neta.WithMaxIncomingApplicationFrames(cfg.MaxIncomingFrames),
-		),
-		neta.WithBindValidator(registry.validateBind),
-		neta.WithServerOnBoundHandler(func(systemID string) {
-			log.Printf("peer Bound: bind_id=%q", systemID)
-		}),
-		neta.WithServerOnCloseHandler(func(systemID string, cause error, _ neta.SessionDiagnostics) {
-			log.Printf("peer Closed: bind_id=%q cause=%v", systemID, cause)
-		}),
-		neta.WithServerOnRequestHandler(func(_ string, r neta.Request) {
-			// An echo keeps the existing example Client usable for a demo.
-			// Real application handlers must use the approved application Protobuf,
-			// durable outcomes, bounded handoff and business correlation IDs.
-			if bytes.HasPrefix(r.Payload, []byte("event:")) {
-				return
-			}
-			if err := registry.server.SendResponse(r, append([]byte("echo: "), r.Payload...), 0); err != nil {
-				log.Printf("demo response failed: %v", err)
-			}
-		}),
-	}
-	server, err := neta.NewServer(options...)
+	server, err := neta.NewServer(settings)
 	if err != nil {
 		return nil, err
 	}
@@ -98,15 +81,14 @@ func consoleCommands(ctx context.Context, registry *peerRegistry) {
 			}
 			continue
 		}
-		peerID, seq, err := registry.dispatch(parts[1], []byte(parts[2]), func(resp neta.Response, completionErr error) {
+		peerID, err := registry.dispatch(ctx, parts[1], []byte(parts[2]), func(resp neta.Response, completionErr error) {
 			log.Printf("outbound completion: response_seq=%d status=%d err=%v (not a business ACK)",
 				resp.Sequence, resp.Status, completionErr)
 		})
 		if err != nil {
 			log.Printf("route=%q peer=%q not admitted: %v", parts[1], peerID, err)
 		} else {
-			log.Printf("route=%q peer=%q sequence=%d locally admitted (not delivered/processed)",
-				parts[1], peerID, seq)
+			log.Printf("route=%q peer=%q locally admitted (not delivered/processed)", parts[1], peerID)
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -136,15 +118,8 @@ func run(ctx context.Context, args []string) error {
 	}()
 	log.Printf("internal neta listener=%s configured_peers=%d routes=%d", srv.Addr(), len(cfg.Peers), len(cfg.Routes))
 	go consoleCommands(ctx, registry)
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-srv.AcceptDone():
-		if err := srv.AcceptErr(); err != nil {
-			return fmt.Errorf("Accept: %w", err)
-		}
-		return nil
-	}
+	<-ctx.Done()
+	return nil
 }
 
 func main() {

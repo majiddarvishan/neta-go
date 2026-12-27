@@ -38,6 +38,7 @@ type connectionHandle struct {
 	mu    sync.Mutex
 	info  connectionInfo
 	entry *bindEntry
+	stats Stats
 }
 
 func (c connection) info() connectionInfo {
@@ -62,24 +63,32 @@ func (c connection) close() {
 }
 
 type bindRegistry struct {
-	mu          sync.Mutex
-	limits      bindLimits
-	ctx         context.Context
-	cancel      context.CancelFunc
-	stopped     bool
-	entries     map[connectionID]*bindEntry
-	systems     map[string]*bindEntry
-	preBind     int
-	closing     int
-	dials       int
-	acceptors   int
-	setups      int
-	readers     int
-	active      int
-	closeUsed   int
-	closeEvents []*closeEvent
-	changed     chan struct{}
-	wantClose   bool
+	mu              sync.Mutex
+	limits          bindLimits
+	ctx             context.Context
+	cancel          context.CancelFunc
+	stopped         bool
+	entries         map[connectionID]*bindEntry
+	systems         map[string]*bindEntry
+	preBind         int
+	closing         int
+	dials           int
+	acceptors       int
+	setups          int
+	readers         int
+	writers         int
+	reconnects      int
+	timers          int
+	stopping        bool
+	stopDone        chan struct{}
+	stopErr         error
+	messages        *messageOwner
+	beforeAdmission func()
+	active          int
+	closeUsed       int
+	closeEvents     []*closeEvent
+	changed         chan struct{}
+	wantClose       bool
 
 	closeHandler     func(connectionInfo, error)
 	lifecycleLimit   int
@@ -110,6 +119,7 @@ type bindEntry struct {
 	producerDone bool
 	boundPending bool
 	monitoring   bool
+	messages     *messageSession
 	busyAgreed   bool
 	handle       *connectionHandle
 	done         chan struct{}
@@ -157,6 +167,8 @@ func (r *bindRegistry) begin(ctx context.Context, conn net.Conn, timeout time.Du
 	switch {
 	case r.stopped:
 		err = errStopped
+	case r.stopping:
+		err = ErrStopping
 	case bindingCtx.Err() != nil:
 		err = bindingCtx.Err()
 	case r.preBind >= r.limits.maxPreBind:
@@ -202,6 +214,9 @@ func (e *bindEntry) checkLocked() error {
 	}
 	if e.owner.stopped {
 		return errStopped
+	}
+	if e.owner.stopping {
+		return ErrStopping
 	}
 	if err := e.ctx.Err(); err != nil {
 		return err
@@ -257,6 +272,9 @@ func (e *bindEntry) publish() (connection, error) {
 		return connection{}, errProtocol
 	}
 	e.published = true
+	if r.messages != nil {
+		e.messages = &messageSession{pending: make(map[uint32]*pendingRequest), lastActivity: time.Now(), used: Stats{ActiveSessions: 1}}
+	}
 	e.info.State = "bound"
 	e.handle = &connectionHandle{info: e.info, entry: e}
 	handle := e.handle
@@ -305,12 +323,17 @@ func (e *bindEntry) finishLocked(cause error) {
 	e.info.State = "closed"
 	r := e.owner
 	r.mu.Lock()
+	e.closeMessagesLocked(cause)
 	delete(r.entries, e.id)
 	if e.reserved && r.systems[e.info.Peer.SystemID] == e {
 		delete(r.systems, e.info.Peer.SystemID)
 	}
 	if e.published {
 		r.active--
+		if e.messages != nil {
+			e.messages.used.ActiveSessions = 0
+		}
+		r.startReconnectLocked(cause)
 	}
 	var event *closeEvent
 	if e.closeCredit {
@@ -330,7 +353,7 @@ func (e *bindEntry) finishLocked(cause error) {
 	conn := e.conn
 	e.conn = nil
 	r.closing++
-	r.signalLocked()
+	e.signalMessagesLocked()
 	r.mu.Unlock()
 	e.mu.Unlock()
 	e.cancel()
@@ -403,7 +426,7 @@ func (r *bindRegistry) takeClose(ctx context.Context) (*closeEvent, error) {
 func (r *bindRegistry) waitQuiescent(ctx context.Context) error {
 	for {
 		r.mu.Lock()
-		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.closeUsed == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0
+		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closeUsed == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0 && (r.messages == nil || r.messages.completionWorkers == 0 && r.messages.used.AsyncSlots == 0 && r.messages.used.ResponseBytes == 0 && r.messages.used.ApplicationBytes == 0)
 		changed := r.changed
 		r.mu.Unlock()
 		if done {

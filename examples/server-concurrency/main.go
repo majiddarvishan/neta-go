@@ -43,38 +43,35 @@ func run(args []string) error {
 		return fmt.Errorf("capacity flags out of demonstration bounds")
 	}
 	var boundCount, requestCount, closeCount atomic.Uint64
-	var server *neta.Server // handlers run only after Start
-	server, err := neta.NewServer(
-		neta.WithServerListenAddress(*addr),
-		neta.WithServerMaxBoundSessions(uint32(*maxBound)),
-		neta.WithServerApplicationWorkers(uint32(*appWorkers)),
-		neta.WithServerMaxAggregateQueuedApplicationFrames(uint32(*queueFrames)),
-		neta.WithServerMaxAggregateQueuedApplicationBytes(*queueBytes),
-		neta.WithServerOnCloseEventCredits(uint32(*onCloseCredits)),
-		neta.WithServerSessionOptions(
-			neta.WithApplicationCallbackConcurrency(uint32(*appConcurrency)),
-			neta.WithMaxIncomingApplicationFrames(32),
-		),
-		neta.WithServerOnBoundHandler(func(systemID string) {
-			boundCount.Add(1)
-			log.Printf("bound: system_id=%q active total=%d", systemID, boundCount.Load())
-		}),
-		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
-			requestCount.Add(1)
-			if bytes.HasPrefix(r.Payload, []byte("event:")) {
-				log.Printf("one-way event sequence=%d", r.Sequence)
-				return
-			}
-			response := append([]byte("echo: "), r.Payload...)
-			if err := server.SendResponse(r, response, 0); err != nil {
-				log.Printf("SendResponse sequence=%d: %v", r.Sequence, err)
-			}
-		}),
-		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
-			closeCount.Add(1)
-			log.Printf("closed: system_id=%q cause=%v", systemID, cause)
-		}),
-	)
+	if *queueBytes > uint64(^uint64(0)>>1) {
+		return fmt.Errorf("queue-bytes exceeds int64")
+	}
+	server, err := neta.NewServer(neta.ServerConfig{
+		ListenAddress: *addr, MaxBound: int(*maxBound),
+		Workers:     neta.WorkerConfig{Application: int(*appWorkers)},
+		OwnerLimits: neta.OwnerLimits{OutboundQueueFrames: int(*queueFrames), OutboundQueueBytes: int64(*queueBytes), CloseSlots: int(*onCloseCredits)},
+		Session:     neta.SessionConfig{ApplicationConcurrency: int(*appConcurrency), InboundQueueFrames: 32},
+		Handlers: neta.Handlers{
+			OnBound: func(conn neta.Connection) {
+				boundCount.Add(1)
+				log.Printf("bound: system_id=%q active total=%d", conn.Info().Peer.SystemID, boundCount.Load())
+			},
+			OnRequest: func(r neta.IncomingRequest) {
+				requestCount.Add(1)
+				if bytes.HasPrefix(r.Payload, []byte("event:")) {
+					log.Printf("one-way event sequence=%d", r.Sequence)
+					return
+				}
+				if err := r.Reply(append([]byte("echo: "), r.Payload...), neta.StatusOK); err != nil {
+					log.Printf("Reply sequence=%d: %v", r.Sequence, err)
+				}
+			},
+			OnClose: func(info neta.ConnectionInfo, cause error) {
+				closeCount.Add(1)
+				log.Printf("closed: system_id=%q cause=%v", info.Peer.SystemID, cause)
+			},
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("NewServer: %w", err)
 	}
@@ -92,13 +89,6 @@ func run(args []string) error {
 	log.Printf("listening on %s; configure multiple client-concurrent processes with different -system-id", server.Addr())
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-server.AcceptDone():
-		if err := server.AcceptErr(); err != nil {
-			return fmt.Errorf("Accept: %w", err)
-		}
-		return nil
-	}
+	<-ctx.Done()
+	return nil
 }

@@ -30,6 +30,10 @@ func startBoundControls(conn connection, settings SessionConfig) {
 	entry.monitoring = true
 	r.readers++
 	socket := entry.conn
+	if entry.messages != nil {
+		r.writers++
+		r.timers++
+	}
 	r.signalLocked()
 	r.mu.Unlock()
 	entry.mu.Unlock()
@@ -40,7 +44,13 @@ func startBoundControls(conn connection, settings SessionConfig) {
 			r.signalLocked()
 			r.mu.Unlock()
 		}()
-		entry.finish(runBoundControls(socket, *settings.FrameAssemblyTimeout, *settings.WriteTimeout))
+		if entry.messages != nil {
+			go entry.writeMessages(socket)
+			go entry.runMessageTimers()
+			entry.finish(entry.readMessages(socket))
+		} else {
+			entry.finish(runBoundControls(socket, *settings.FrameAssemblyTimeout, *settings.WriteTimeout))
+		}
 	}()
 }
 

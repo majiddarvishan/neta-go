@@ -36,14 +36,11 @@ func run(args []string) error {
 	}
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
-	client, err := neta.NewClient(
-		neta.WithClientAddress(*addr),
-		neta.WithClientSystemID(*systemID),
-		neta.WithClientSessionOptions(
-			neta.WithProtocolVersion(neta.ProtocolVersionV1),
-			neta.WithRequestTimeout(10*time.Second),
-		),
-	)
+	requestTimeout := 10 * time.Second
+	client, err := neta.NewClient(neta.ClientConfig{
+		Address: *addr, SystemID: *systemID, Version: neta.ProtocolV1, BindType: neta.BindUniDirectional,
+		Session: neta.SessionConfig{RequestTimeout: &requestTimeout},
+	})
 	if err != nil {
 		return fmt.Errorf("NewClient: %w", err)
 	}
@@ -60,8 +57,8 @@ func run(args []string) error {
 	if err != nil {
 		return fmt.Errorf("V1 Bind failed: %w (no automatic downgrade attempted)", err)
 	}
-	session, ok := client.CurrentSession()
-	if !ok || session.ProtocolVersion() != neta.ProtocolVersionV1 {
+	conn, ok := client.Connection()
+	if !ok || conn.Info().Peer.Version != neta.ProtocolV1 {
 		return fmt.Errorf("V1 Client not Bound as V1")
 	}
 	type result struct {
@@ -69,19 +66,19 @@ func run(args []string) error {
 		err      error
 	}
 	done := make(chan result, 1)
-	sequence, err := session.SendRequest([]byte("hello over V1"), func(r neta.Response, e error) {
+	err = client.RequestAsync(ctx, []byte("hello over V1"), func(r neta.Response, e error) {
 		done <- result{response: r, err: e}
 	})
 	if err != nil {
-		return fmt.Errorf("SendRequest: %w", err)
+		return fmt.Errorf("RequestAsync: %w", err)
 	}
-	log.Printf("V1 sequence=%d locally admitted (not delivered)", sequence)
+	log.Printf("V1 Request locally admitted (not delivered)")
 	select {
 	case r := <-done:
 		if r.err != nil {
 			return fmt.Errorf("V1 Completion: %w", r.err)
 		}
-		if r.response.Sequence != sequence || r.response.Status != 0 {
+		if r.response.Sequence == 0 || r.response.ConnectionID != conn.Info().ID || r.response.Status != neta.StatusOK {
 			return fmt.Errorf("V1 Completion invalid: sequence=%d status=%d", r.response.Sequence, r.response.Status)
 		}
 		log.Printf("V1 Completion sequence=%d payload=%q", r.response.Sequence, r.response.Payload)

@@ -14,9 +14,10 @@ run as an owner-gated, evidence-driven process; these rules are as important as 
 - Go-first work: D-001..D-079 in `DESIGN-DECISIONS.fa.md` and the six-phase
   `design/IMPLEMENTATION-PLAN.fa.md` are approved under `.codex/DECISION_LOG.md` §102
   (2026-12-27). Phase 1 records the v1.3.0 reference and protocol/reuse evidence before
-  changing the runtime in Phase 2. Phase 2 was started under §103; internal
-  connection foundations in `internal/gofirst` do not yet replace the root API.
-  Keep rows OPEN/PARTIAL until their full public/runtime acceptance tests exist.
+  changing the runtime in Phase 2. Phase 2 was started under §103 and continued
+  through row 209 under §104; the root facade now exposes `internal/gofirst`.
+  Rows 201–209 have recorded local acceptance evidence; Phase 3–6 rows remain open.
+  Keep later rows OPEN/PARTIAL until their own full acceptance tests exist.
   This supersedes the older freeze only within the
   approved redesign; C++ changes, release and heavy performance runs remain separate.
 - Architecture is frozen (2026-11-17). Public API, wire encoding, defaults and hard maxima change

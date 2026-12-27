@@ -42,18 +42,19 @@ func run(args []string) error {
 	ctx, cancel := context.WithTimeout(rootCtx, *window)
 	defer cancel()
 	var observed atomic.Uint64
-	client, err := neta.NewClient(
-		neta.WithClientAddress(*addr),
-		neta.WithClientSystemID(*id),
-		neta.WithAutoReconnect(true),
-		neta.WithClientOnBoundHandler(func(session *neta.Session) {
-			n := observed.Add(1)
-			log.Printf("OnBound generation-observation=%d session=%p system_id=%q", n, session, session.SystemID())
-		}),
-		neta.WithClientOnCloseHandler(func(session *neta.Session, cause error) {
-			log.Printf("OnClose session=%p terminal_cause=%v", session, cause)
-		}),
-	)
+	client, err := neta.NewClient(neta.ClientConfig{
+		Address: *addr, SystemID: *id, BindType: neta.BindUniDirectional,
+		Reconnect: neta.ReconnectConfig{Enabled: true},
+		Handlers: neta.Handlers{
+			OnBound: func(conn neta.Connection) {
+				n := observed.Add(1)
+				log.Printf("OnBound generation-observation=%d connection_id=%d", n, conn.Info().ID)
+			},
+			OnClose: func(info neta.ConnectionInfo, cause error) {
+				log.Printf("OnClose connection_id=%d terminal_cause=%v", info.ID, cause)
+			},
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("NewClient: %w", err)
 	}
@@ -79,7 +80,7 @@ func run(args []string) error {
 
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
-	var last *neta.Session
+	var last neta.ConnectionID
 	for {
 		select {
 		case <-ctx.Done():
@@ -89,17 +90,17 @@ func run(args []string) error {
 			log.Printf("window ended; observed OnBound callbacks=%d; no messages replayed", observed.Load())
 			return nil
 		case <-ticker.C:
-			current, bound := client.CurrentSession()
+			current, bound := client.Connection()
 			if !bound {
-				if last != nil {
-					log.Printf("CurrentSession unavailable after prior Bound generation %p", last)
-					last = nil
+				if last != 0 {
+					log.Printf("Connection unavailable after prior Bound generation %d", last)
+					last = 0
 				}
 				continue
 			}
-			if current != last {
-				last = current
-				log.Printf("CurrentSession now Bound: session=%p protocol=%d", current, current.ProtocolVersion())
+			if info := current.Info(); info.ID != last {
+				last = info.ID
+				log.Printf("Connection now Bound: connection_id=%d protocol=%d", info.ID, info.Peer.Version)
 			}
 		}
 	}

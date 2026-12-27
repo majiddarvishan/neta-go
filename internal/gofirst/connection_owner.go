@@ -81,6 +81,13 @@ func newConnectionClient(cfg connectionClientConfig) (*connectionClient, error) 
 }
 
 func (c *connectionClient) connect(ctx context.Context) error {
+	r := c.connector.owner
+	r.mu.Lock()
+	recovering := r.messages != nil && r.messages.reconnecting
+	r.mu.Unlock()
+	if recovering {
+		return ErrReconnectInProgress
+	}
 	conn, err := c.connector.connect(ctx)
 	if err != nil {
 		return err
@@ -168,7 +175,7 @@ func (s *connectionServer) start() error {
 		return errConnecting
 	}
 	s.owner.mu.Lock()
-	if s.owner.stopped {
+	if s.owner.stopped || s.owner.stopping {
 		s.owner.mu.Unlock()
 		s.mu.Unlock()
 		return errStopped
@@ -197,7 +204,7 @@ func (s *connectionServer) start() error {
 	}
 	s.mu.Lock()
 	s.owner.mu.Lock()
-	stopped := s.owner.stopped
+	stopped := s.owner.stopped || s.owner.stopping
 	if !stopped {
 		s.listener = listener
 		s.started = true

@@ -10,8 +10,10 @@ import shutil
 import subprocess
 
 REFERENCE = "4ac9974e6a55fb84804657ee181d6f4ab324aa2f"
+REFERENCE_PROTOCOL_SUITE_COMMIT = "173530436725db9142ad865ea782c316b92caa2f"
+REFERENCE_PROTOCOL_SUITE = "test/phase1/protocol_test.go"
 ROOT = Path(__file__).resolve().parents[2]
-SUITE = ("internal/wire/phase1_contract_test.go", "test/phase1/protocol_test.go")
+SUITE = ("internal/wire/phase1_contract_test.go", REFERENCE_PROTOCOL_SUITE)
 REQUIRED_TESTS = {
     "github.com/majiddarvishan/neta-go/internal/wire": {
         "TestPhase1IndependentBindVectors", "TestPhase1BindNULAndDirection",
@@ -31,6 +33,12 @@ def digest(path):
 
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args])
+
+
+def reference_suite_inputs():
+    return {name: git("show", REFERENCE_PROTOCOL_SUITE_COMMIT + ":" + name)
+            if name == REFERENCE_PROTOCOL_SUITE else (ROOT / name).read_bytes()
+            for name in SUITE}
 
 
 def inventory(folder):
@@ -78,6 +86,7 @@ def main():
     for name in SUITE:
         if not (ROOT / name).is_file():
             parser.error("missing phase-one test input: " + name)
+    reference_suite = reference_suite_inputs()
     output.mkdir(parents=True)
     env = os.environ.copy()
     for key in list(env):
@@ -89,7 +98,7 @@ def main():
         "schema": 1, "started_utc": now.isoformat(), "reference_sha": REFERENCE,
         "workspace_head": git("rev-parse", "HEAD").decode().strip(),
         "workspace_status": git("status", "--short").decode(),
-        "scope": "phase-one local correctness and baseline; not a new Go runtime candidate",
+        "scope": "independent reference/current protocol correctness with API-specific suites; no performance qualification",
         "environment": {"os": platform.system(), "kernel": platform.release(),
                         "machine": platform.machine(), "logical_cpus": os.cpu_count(),
                         "affinity_cpus": sorted(os.sched_getaffinity(0)),
@@ -101,6 +110,13 @@ def main():
         "cpp_live": "NOT_CHECKED: no pinned peer supplied; golden and raw TCP are not C++ live evidence",
         "performance": "NOT_RUN", "performance_gate": "DISABLED", "qualification": "INCONCLUSIVE",
         "suite_files": {name: digest(ROOT / name) for name in SUITE},
+        "reference_protocol_suite_commit": REFERENCE_PROTOCOL_SUITE_COMMIT,
+        "reference_suite_files": {
+            name: {"sha256": hashlib.sha256(content).hexdigest(),
+                   "source": "git-object" if name == REFERENCE_PROTOCOL_SUITE else "workspace",
+                   "commit": REFERENCE_PROTOCOL_SUITE_COMMIT if name == REFERENCE_PROTOCOL_SUITE else None}
+            for name, content in reference_suite.items()
+        },
         "runner_sha256": digest(Path(__file__)), "stages": [], "status": "INCOMPLETE",
     }
 
@@ -169,10 +185,10 @@ def main():
         stage("compiler", [env.get("CXX", "g++"), "--version"], working)
         stage("capture-tool-tests", ["python3", "-I", "-B", "scripts/ci/test_go_first_phase1.py"], working)
         stage("reference-ci", ["make", "ci"], reference)
-        for name in SUITE:
+        for name, content in reference_suite.items():
             target = reference / name
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ROOT / name, target)
+            target.write_bytes(content)
         manifest["reference_with_suite_inputs_sha256"] = identity(inventory(reference))
         for label, folder in (("reference", reference), ("working", working)):
             protocol_stage(label, folder, race=False)

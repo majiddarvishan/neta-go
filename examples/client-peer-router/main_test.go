@@ -26,14 +26,10 @@ func TestPeerClientFlags(t *testing.T) {
 
 func TestPeerClientHandlesServerOriginatedRequest(t *testing.T) {
 	bound := make(chan string, 1)
-	var server *neta.Server // handlers run only after Start
-	server, err := neta.NewServer(
-		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithServerOnBoundHandler(func(systemID string) { bound <- systemID }),
-		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
-			_ = server.SendResponse(req, []byte("echo:"+string(req.Payload)), 0)
-		}),
-	)
+	server, err := neta.NewServer(neta.ServerConfig{ListenAddress: "127.0.0.1:0", Handlers: neta.Handlers{
+		OnBound:   func(conn neta.Connection) { bound <- conn.Info().Peer.SystemID },
+		OnRequest: func(req neta.IncomingRequest) { _ = req.Reply([]byte("echo:"+string(req.Payload)), neta.StatusOK) },
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +60,7 @@ func TestPeerClientHandlesServerOriginatedRequest(t *testing.T) {
 		response neta.Response
 		err      error
 	}, 1)
-	seq, err := server.SendRequest(systemID, []byte("from-server"), func(resp neta.Response, e error) {
+	err = server.RequestAsync(ctx, systemID, []byte("from-server"), func(resp neta.Response, e error) {
 		responseCh <- struct {
 			response neta.Response
 			err      error
@@ -75,7 +71,7 @@ func TestPeerClientHandlesServerOriginatedRequest(t *testing.T) {
 	}
 	select {
 	case result := <-responseCh:
-		if result.err != nil || result.response.Sequence != seq ||
+		if result.err != nil || result.response.Sequence == 0 ||
 			result.response.Status != 0 || string(result.response.Payload) != "ack:from-server" {
 			t.Fatalf("bad peer Completion: %+v", result)
 		}

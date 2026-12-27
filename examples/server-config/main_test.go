@@ -21,11 +21,11 @@ func TestServerConfigOverrideAndRejectUnknown(t *testing.T) {
 	if *cfg.ListenAddress != "127.0.0.1:0" || *cfg.MaxBoundSessions != 3 || *cfg.ProtocolVersion != "v2" {
 		t.Fatalf("CLI/JSON precedence failed: %+v", cfg)
 	}
-	opts, err := serverOptions(cfg)
+	opts, err := serverSettings(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := neta.NewServer(opts...); err != nil {
+	if _, err := neta.NewServer(opts); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p, []byte(`{"not_a_setting":4}`), 0600); err != nil {
@@ -48,9 +48,9 @@ func TestServerConfigInvalidInput(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		opts, err := serverOptions(cfg)
+		opts, err := serverSettings(cfg)
 		if err == nil {
-			_, err = neta.NewServer(opts...)
+			_, err = neta.NewServer(opts)
 		}
 		if err == nil {
 			t.Errorf("expected invalid %v to fail", args)
@@ -66,11 +66,11 @@ func TestServerDefaultOptions(t *testing.T) {
 	if cfg.ProtocolVersion != nil || cfg.ApplicationWorkers != nil || cfg.MaxBoundSessions != nil {
 		t.Fatalf("unset options should use library defaults: %+v", cfg)
 	}
-	opts, err := serverOptions(cfg)
+	opts, err := serverSettings(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := neta.NewServer(opts...); err != nil {
+	if _, err := neta.NewServer(opts); err != nil {
 		t.Fatal(err)
 	}
 }

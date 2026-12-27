@@ -1,5 +1,4 @@
-// Command server-config demonstrates strict optional JSON and explicit CLI
-// overrides for the public Server and Session Functional Options.
+// Command server-config maps strict JSON and CLI overrides to ServerConfig.
 package main
 
 import (
@@ -149,86 +148,72 @@ func parseServerArgs(args []string) (serverConfig, error) {
 	return cfg, nil
 }
 
-func serverOptions(cfg serverConfig) ([]neta.ServerOption, error) {
-	listen := "127.0.0.1:2775"
+func serverSettings(cfg serverConfig) (neta.ServerConfig, error) {
+	settings := neta.ServerConfig{ListenAddress: "127.0.0.1:2775", Handlers: neta.Handlers{OnRequest: func(req neta.IncomingRequest) {
+		_ = req.Reply(append([]byte("echo: "), req.Payload...), neta.StatusOK)
+	}}}
 	if cfg.ListenAddress != nil {
-		listen = *cfg.ListenAddress
+		settings.ListenAddress = *cfg.ListenAddress
 	}
-	options := []neta.ServerOption{neta.WithServerListenAddress(listen)}
-	duration := func(name string, raw *string) (time.Duration, error) {
-		d, err := time.ParseDuration(*raw)
-		if err != nil {
-			return 0, fmt.Errorf("%s %q: %w", name, *raw, err)
-		}
-		return d, nil
-	}
-	sessionOptions := []neta.SessionOption{}
 	if cfg.ProtocolVersion != nil {
 		switch strings.ToLower(*cfg.ProtocolVersion) {
 		case "v1":
-			sessionOptions = append(sessionOptions, neta.WithProtocolVersion(neta.ProtocolVersionV1))
+			settings.Versions = []neta.ProtocolVersion{neta.ProtocolV1}
 		case "v2":
-			sessionOptions = append(sessionOptions, neta.WithProtocolVersion(neta.ProtocolVersionV2))
+			settings.Versions = nil
 		default:
-			return nil, fmt.Errorf("protocol_version: expected v1/v2, got %q", *cfg.ProtocolVersion)
+			return neta.ServerConfig{}, fmt.Errorf("protocol_version: expected v1/v2, got %q", *cfg.ProtocolVersion)
 		}
 	}
-	if cfg.PreBindTimeout != nil {
-		d, err := duration("pre_bind_handshake_timeout", cfg.PreBindTimeout)
-		if err != nil {
-			return nil, err
+	for _, field := range []struct {
+		name   string
+		raw    *string
+		target **time.Duration
+	}{
+		{"pre_bind_handshake_timeout", cfg.PreBindTimeout, &settings.BindTimeout},
+		{"frame_assembly_timeout", cfg.FrameTimeout, &settings.Session.FrameAssemblyTimeout},
+		{"write_timeout", cfg.WriteTimeout, &settings.Session.WriteTimeout},
+	} {
+		if field.raw != nil {
+			d, err := time.ParseDuration(*field.raw)
+			if err != nil {
+				return neta.ServerConfig{}, fmt.Errorf("%s %q: %w", field.name, *field.raw, err)
+			}
+			*field.target = &d
 		}
-		options = append(options, neta.WithServerPreBindHandshakeTimeout(d))
 	}
-	if cfg.FrameTimeout != nil {
-		d, err := duration("frame_assembly_timeout", cfg.FrameTimeout)
-		if err != nil {
-			return nil, err
+	for _, field := range []struct {
+		name   string
+		value  *uint32
+		target *int
+	}{
+		{"max_bound_sessions", cfg.MaxBoundSessions, &settings.MaxBound},
+		{"max_pending_pre_bind_sessions", cfg.MaxPendingPreBind, &settings.MaxPreBind},
+		{"application_workers", cfg.ApplicationWorkers, &settings.Workers.Application},
+		{"completion_workers", cfg.CompletionWorkers, &settings.Workers.Completion},
+		{"on_close_workers", cfg.OnCloseWorkers, &settings.Workers.Lifecycle},
+		{"on_close_event_credits", cfg.OnCloseCredits, &settings.OwnerLimits.CloseSlots},
+		{"aggregate_queued_application_frames", cfg.AggregateQueueFrames, &settings.OwnerLimits.OutboundQueueFrames},
+		{"application_callback_concurrency", cfg.AppConcurrency, &settings.Session.ApplicationConcurrency},
+		{"max_incoming_application_frames", cfg.MaxIncomingFrames, &settings.Session.InboundQueueFrames},
+	} {
+		if field.value != nil {
+			if *field.value == 0 {
+				return neta.ServerConfig{}, fmt.Errorf("%s must be positive when explicitly supplied", field.name)
+			}
+			*field.target = int(*field.value)
 		}
-		sessionOptions = append(sessionOptions, neta.WithFrameAssemblyTimeout(d))
 	}
-	if cfg.WriteTimeout != nil {
-		d, err := duration("write_timeout", cfg.WriteTimeout)
-		if err != nil {
-			return nil, err
-		}
-		sessionOptions = append(sessionOptions, neta.WithWriteTimeout(d))
-	}
-	if cfg.AppConcurrency != nil {
-		sessionOptions = append(sessionOptions, neta.WithApplicationCallbackConcurrency(*cfg.AppConcurrency))
-	}
-	if cfg.MaxIncomingFrames != nil {
-		sessionOptions = append(sessionOptions, neta.WithMaxIncomingApplicationFrames(*cfg.MaxIncomingFrames))
-	}
-	if len(sessionOptions) > 0 {
-		options = append(options, neta.WithServerSessionOptions(sessionOptions...))
-	}
-
-	if cfg.MaxBoundSessions != nil {
-		options = append(options, neta.WithServerMaxBoundSessions(*cfg.MaxBoundSessions))
-	}
-	if cfg.MaxPendingPreBind != nil {
-		options = append(options, neta.WithServerMaxPendingPreBindSessions(*cfg.MaxPendingPreBind))
-	}
-	if cfg.ApplicationWorkers != nil {
-		options = append(options, neta.WithServerApplicationWorkers(*cfg.ApplicationWorkers))
-	}
-	if cfg.CompletionWorkers != nil {
-		options = append(options, neta.WithServerCompletionWorkers(*cfg.CompletionWorkers))
-	}
-	if cfg.OnCloseWorkers != nil {
-		options = append(options, neta.WithServerOnCloseWorkers(*cfg.OnCloseWorkers))
-	}
-	if cfg.OnCloseCredits != nil {
-		options = append(options, neta.WithServerOnCloseEventCredits(*cfg.OnCloseCredits))
+	if settings.Session.ApplicationConcurrency > 32 {
+		return neta.ServerConfig{}, fmt.Errorf("this example limits application_callback_concurrency to 32")
 	}
 	if cfg.AggregateQueueBytes != nil {
-		options = append(options, neta.WithServerMaxAggregateQueuedApplicationBytes(*cfg.AggregateQueueBytes))
+		if *cfg.AggregateQueueBytes == 0 || *cfg.AggregateQueueBytes > uint64(^uint64(0)>>1) {
+			return neta.ServerConfig{}, fmt.Errorf("aggregate_queued_application_bytes must be a positive int64")
+		}
+		settings.OwnerLimits.OutboundQueueBytes = int64(*cfg.AggregateQueueBytes)
 	}
-	if cfg.AggregateQueueFrames != nil {
-		options = append(options, neta.WithServerMaxAggregateQueuedApplicationFrames(*cfg.AggregateQueueFrames))
-	}
-	return options, nil
+	return settings, nil
 }
 
 func run(ctx context.Context, args []string) error {
@@ -236,31 +221,28 @@ func run(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	opts, err := serverOptions(cfg)
+	settings, err := serverSettings(cfg)
 	if err != nil {
 		return err
 	}
-	var server *neta.Server // handlers run only after Start
-	opts = append(opts,
-		neta.WithServerOnBoundHandler(func(systemID string) {
-			log.Printf("session bound: system_id=%q protocol_version=%d", systemID, protocolVersion(server, systemID))
-		}),
-		neta.WithServerOnRequestHandler(func(systemID string, r neta.Request) {
-			// A demo-only application convention; not a wire-protocol feature.
+	settings.Handlers = neta.Handlers{
+		OnBound: func(conn neta.Connection) {
+			log.Printf("connection bound: system_id=%q protocol_version=%d", conn.Info().Peer.SystemID, conn.Info().Peer.Version)
+		},
+		OnRequest: func(r neta.IncomingRequest) {
 			if bytes.HasPrefix(r.Payload, []byte("event:")) {
 				log.Printf("one-way event sequence=%d", r.Sequence)
 				return
 			}
-			payload := append([]byte("echo: "), r.Payload...)
-			if err := server.SendResponse(r, payload, 0); err != nil {
-				log.Printf("SendResponse sequence=%d: %v", r.Sequence, err)
+			if err := r.Reply(append([]byte("echo: "), r.Payload...), neta.StatusOK); err != nil {
+				log.Printf("Reply sequence=%d: %v", r.Sequence, err)
 			}
-		}),
-		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
-			log.Printf("session closed: system_id=%q cause=%v", systemID, cause)
-		}),
-	)
-	server, err = neta.NewServer(opts...)
+		},
+		OnClose: func(info neta.ConnectionInfo, cause error) {
+			log.Printf("connection closed: system_id=%q cause=%v", info.Peer.SystemID, cause)
+		},
+	}
+	server, err := neta.NewServer(settings)
 	if err != nil {
 		return fmt.Errorf("validate server config: %w", err)
 	}
@@ -278,19 +260,6 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("server listening address is nil")
 	}
 	log.Printf("listening on %s; pair with examples/client-config -addr %q", server.Addr(), server.Addr().String())
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-server.AcceptDone():
-		if err := server.AcceptErr(); err != nil {
-			return fmt.Errorf("Server.Accept: %w", err)
-		}
-		return nil
-	}
-}
-
-// protocolVersion reports the negotiated protocol of a Bound connection.
-func protocolVersion(server *neta.Server, systemID string) neta.ProtocolVersion {
-	info, _ := server.Connection(systemID)
-	return info.ProtocolVersion
+	<-ctx.Done()
+	return nil
 }

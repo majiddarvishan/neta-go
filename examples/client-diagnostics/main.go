@@ -1,6 +1,3 @@
-// Command client-diagnostics demonstrates Completion errors and typed Session
-// diagnostics. Set -mode=panic explicitly to panic in its own Completion;
-// the library recovers and closes that Session without process termination.
 package main
 
 import (
@@ -31,7 +28,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("client-diagnostics", flag.ContinueOnError)
 	addr := fs.String("addr", "127.0.0.1:2775", "paired server-diagnostics TCP address")
 	id := fs.String("system-id", "neta-diagnostics", "Bind SystemID")
-	mode := fs.String("mode", "ok", "ok, timeout, panic or server-panic (panics are opt-in)")
+	mode := fs.String("mode", "ok", "ok, timeout, panic or server-panic (application-recovered panics are opt-in)")
 	timeout := fs.Duration("timeout", 2*time.Second, "RequestTimeout, must be positive")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -51,23 +48,18 @@ func run(args []string) error {
 	defer stopSignals()
 	ctx, cancel := context.WithTimeout(rootCtx, 30*time.Second)
 	defer cancel()
-	closed := make(chan error, 1)
-	client, err := neta.NewClient(
-		neta.WithClientAddress(*addr),
-		neta.WithClientSystemID(*id),
-		neta.WithClientSessionOptions(
-			neta.WithRequestTimeout(*timeout),
-			neta.WithCallbackPanicRingCapacity(4),
-			neta.WithCallbackPanicByteBudget(64<<10),
-		),
-		neta.WithClientOnCloseHandler(func(s *neta.Session, cause error) {
-			log.Printf("OnClose: session=%p cause=%v", s, cause)
-			select {
-			case closed <- cause:
-			default:
-			}
-		}),
-	)
+	client, err := neta.NewClient(neta.ClientConfig{
+		Address: *addr, SystemID: *id, BindType: neta.BindUniDirectional,
+		Session: neta.SessionConfig{RequestTimeout: timeout},
+		Handlers: neta.Handlers{
+			OnClose: func(info neta.ConnectionInfo, cause error) {
+				log.Printf("OnClose: connection_id=%d cause=%v", info.ID, cause)
+			},
+			OnInternalError: func(e neta.InternalError) {
+				log.Printf("OnInternalError: scope=%v connection_id=%v cause=%v stack=%s", e.Scope, e.ConnectionID, e.Cause, e.Stack)
+			},
+		},
+	})
 	if err != nil {
 		return fmt.Errorf("NewClient: %w", err)
 	}
@@ -77,16 +69,16 @@ func run(args []string) error {
 		if stopErr := client.Stop(stopCtx); stopErr != nil {
 			log.Printf("Client.Stop: %v", stopErr)
 		}
+		if err := client.WaitCallbacks(stopCtx); err != nil {
+			log.Printf("Client.WaitCallbacks: %v", err)
+		}
+		log.Printf("Stats: %+v", client.Stats())
 	}()
 	connectCtx, connectCancel := context.WithTimeout(ctx, 10*time.Second)
 	err = client.Connect(connectCtx)
 	connectCancel()
 	if err != nil {
 		return fmt.Errorf("Connect: %w", err)
-	}
-	session, ok := client.CurrentSession()
-	if !ok {
-		return fmt.Errorf("no Bound Session")
 	}
 	payload := []byte("diagnostics:echo")
 	if *mode == "timeout" {
@@ -96,73 +88,52 @@ func run(args []string) error {
 		payload = []byte("panic:demo")
 	}
 	resultCh := make(chan completionResult, 1)
-	seq, err := session.SendRequest(payload, func(r neta.Response, completionErr error) {
+	err = client.RequestAsync(ctx, payload, func(r neta.Response, completionErr error) {
+		defer func() {
+			if value := recover(); value != nil {
+				log.Printf("application recovered its Completion panic: %v", value)
+				resultCh <- completionResult{err: fmt.Errorf("application Completion panic: %v", value)}
+			}
+		}()
 		if *mode == "panic" {
 			panic("intentional demo Completion panic")
 		}
 		resultCh <- completionResult{response: r, err: completionErr}
 	})
 	if err != nil {
-		return fmt.Errorf("SendRequest admission: %w", err)
+		return fmt.Errorf("RequestAsync admission: %w", err)
 	}
-	log.Printf("sequence=%d locally admitted; waiting for Completion (not proof of delivery)", seq)
-
-	if *mode == "panic" {
-		select {
-		case <-session.Done():
-		case <-ctx.Done():
-			return fmt.Errorf("waiting for panic-induced Session.Done: %w", ctx.Err())
-		}
-		// Done is not a join of arbitrary callbacks, and subsequent
-		// Diagnostics snapshots may still gain late records.
-		for {
-			snapshot := session.Diagnostics()
-			if first := snapshot.CallbackPanics.First; first != nil {
-				log.Printf("recovered Completion panic: callback=%s type=%s text=%q truncated=%v recent=%d dropped=%d", first.Callback, first.ValueType, first.ValueText, first.ValueTruncated, len(snapshot.CallbackPanics.Recent), snapshot.CallbackPanics.Dropped)
-				break
-			}
-			select {
-			case <-ctx.Done():
-				return fmt.Errorf("panic diagnostics unavailable before demo deadline: %w", ctx.Err())
-			case <-time.After(20 * time.Millisecond):
-			}
-		}
-		select {
-		case cause := <-closed:
-			if !errors.Is(cause, neta.ErrCallbackPanic) {
-				return fmt.Errorf("unexpected OnClose cause after panic: %v", cause)
-			}
-		case <-time.After(3 * time.Second):
-			log.Print("OnClose callback has not returned; Session.Done does not join callbacks")
-		}
-		return nil
-	}
+	log.Printf("Request locally admitted; waiting for Completion (not proof of delivery)")
 	select {
 	case result := <-resultCh:
+		log.Printf("Stats: %+v", client.Stats())
+		if *mode == "panic" {
+			if result.err == nil {
+				return fmt.Errorf("expected application-recovered Completion panic")
+			}
+			return nil
+		}
 		if result.err != nil {
-			log.Printf("Completion sequence=%d error=%v", seq, result.err)
-			if *mode == "server-panic" {
-				log.Printf("expected peer callback panic terminated transport; the peer Session owns the panic record")
+			if *mode == "timeout" && errors.Is(result.err, neta.ErrRequestTimeout) {
+				log.Printf("expected RequestTimeout occurred: %v", result.err)
 				return nil
 			}
-			if *mode != "timeout" || !errors.Is(result.err, neta.ErrRequestTimeout) {
-				return fmt.Errorf("unexpected Completion error: %w", result.err)
-			}
-			log.Printf("expected RequestTimeout occurred; Diagnostics=%+v", session.Diagnostics().CallbackPanics)
-			return nil
+			return fmt.Errorf("unexpected Completion error: %w", result.err)
 		}
 		if *mode == "timeout" {
 			return fmt.Errorf("timeout mode received Response; paired server must use -drop-timeout-demo=true")
 		}
 		if *mode == "server-panic" {
-			return fmt.Errorf("server-panic unexpectedly returned a Response; pair with -panic-on-request=true")
+			if result.response.Status != neta.StatusFailed {
+				return fmt.Errorf("server-panic requires -panic-on-request=true and a failed Response")
+			}
+			log.Printf("peer application recovered its own panic and returned failure")
+			return nil
 		}
-		if result.response.Sequence != seq || result.response.Status != 0 {
-			return fmt.Errorf("Completion: mismatched sequence/status %d/%d", result.response.Sequence, result.response.Status)
+		if result.response.Sequence == 0 || result.response.Status != neta.StatusOK {
+			return fmt.Errorf("Completion: invalid sequence/status %d/%d", result.response.Sequence, result.response.Status)
 		}
 		log.Printf("Completion sequence=%d status=%d payload=%q", result.response.Sequence, result.response.Status, result.response.Payload)
-		snapshot := session.Diagnostics()
-		log.Printf("diagnostics: recent_panics=%d dropped=%d", len(snapshot.CallbackPanics.Recent), snapshot.CallbackPanics.Dropped)
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()

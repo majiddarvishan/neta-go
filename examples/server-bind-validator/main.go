@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -56,52 +55,46 @@ func run(args []string) error {
 	var selected neta.ProtocolVersion
 	switch strings.ToLower(*version) {
 	case "v1":
-		selected = neta.ProtocolVersionV1
+		selected = neta.ProtocolV1
 		for id := range allowed {
 			if len(id) > 19 {
 				return fmt.Errorf("allowlisted SystemID %q is too long for V1 (19 bytes)", id)
 			}
 		}
 	case "v2":
-		selected = neta.ProtocolVersionV2
+		selected = neta.ProtocolV2
 	default:
 		return fmt.Errorf("unknown protocol %q: choose v1 or v2", *version)
 	}
-	var server *neta.Server // handlers run only after Start
-	server, err = neta.NewServer(
-		neta.WithServerListenAddress(*listen),
-		neta.WithServerSessionOptions(neta.WithProtocolVersion(selected)),
-		neta.WithBindValidator(func(info neta.BindInfo) error {
+	settings := neta.ServerConfig{
+		ListenAddress: *listen,
+		ValidateBind: func(_ context.Context, info neta.BindInfo) error {
 			if _, ok := allowed[info.SystemID]; !ok {
-				// Avoid remote address/opaque credentials in rejection logs.
 				log.Printf("Bind rejected by demo allowlist (ID not authorized)")
 				return fmt.Errorf("demo allowlist rejects this SystemID")
 			}
 			log.Printf("Bind accepted by demo allowlist: identity=%q", info.SystemID)
-			// neta-go additionally rejects duplicate active SystemIDs;
-			// this callback does not override its admission ledger.
 			return nil
-		}),
-		neta.WithServerOnCloseHandler(func(systemID string, cause error, diagnostics neta.SessionDiagnostics) {
-			if errors.Is(cause, neta.ErrBindRejected) {
-				log.Printf("Bind rejected by admission (duplicate identity or capacity)")
-			} else {
-				log.Printf("Session closed: cause=%v", cause)
-			}
-		}),
-		neta.WithServerOnBoundHandler(func(systemID string) {
-			log.Printf("Bound: system_id=%q protocol=%d", systemID, protocolVersion(server, systemID))
-		}),
-		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
-			if bytes.HasPrefix(req.Payload, []byte("event:")) {
-				return
-			}
-			reply := append([]byte("echo: "), req.Payload...)
-			if err := server.SendResponse(req, reply, 0); err != nil {
-				log.Printf("SendResponse: %v", err)
-			}
-		}),
-	)
+		},
+		Handlers: neta.Handlers{
+			OnClose: func(_ neta.ConnectionInfo, cause error) { log.Printf("connection closed: cause=%v", cause) },
+			OnBound: func(conn neta.Connection) {
+				log.Printf("Bound: system_id=%q protocol=%d", conn.Info().Peer.SystemID, conn.Info().Peer.Version)
+			},
+			OnRequest: func(req neta.IncomingRequest) {
+				if bytes.HasPrefix(req.Payload, []byte("event:")) {
+					return
+				}
+				if err := req.Reply(append([]byte("echo: "), req.Payload...), neta.StatusOK); err != nil {
+					log.Printf("Reply: %v", err)
+				}
+			},
+		},
+	}
+	if selected == neta.ProtocolV1 {
+		settings.Versions = []neta.ProtocolVersion{selected}
+	}
+	server, err := neta.NewServer(settings)
 	if err != nil {
 		return fmt.Errorf("NewServer: %w", err)
 	}
@@ -118,19 +111,6 @@ func run(args []string) error {
 	log.Printf("listening on %s; allowlist is demonstrative, not secure authentication", server.Addr())
 	ctx, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stopSignals()
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-server.AcceptDone():
-		if err := server.AcceptErr(); err != nil {
-			return fmt.Errorf("Accept: %w", err)
-		}
-		return nil
-	}
-}
-
-// protocolVersion reports the negotiated protocol of a Bound connection.
-func protocolVersion(server *neta.Server, systemID string) neta.ProtocolVersion {
-	info, _ := server.Connection(systemID)
-	return info.ProtocolVersion
+	<-ctx.Done()
+	return nil
 }

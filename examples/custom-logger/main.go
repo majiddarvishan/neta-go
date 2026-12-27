@@ -1,21 +1,3 @@
-// Command custom-logger shows how to give neta-go your own logger.
-//
-// The library logs through the small neta.Logger interface. When no logger
-// is configured it stays silent; a *slog.Logger is accepted directly; any
-// other logging library is plugged in through a tiny adapter. This example
-// uses github.com/majiddarvishan/fluxlog (zerolog based) via fluxlogAdapter.
-//
-// It is self-contained: one process starts a Server on a loopback port,
-// connects a Client, performs one Request/Response, closes the Session and
-// stops both owners so every lifecycle event is logged.
-//
-//	cd examples/custom-logger
-//	go run . -logger=fluxlog   # your own logger (default)
-//	go run . -logger=slog      # standard library *slog.Logger, no adapter
-//	go run . -logger=none      # no logger: the library logs nothing
-//
-// This directory is its own Go module so that the root neta-go module keeps
-// zero third-party dependencies.
 package main
 
 import (
@@ -31,6 +13,13 @@ import (
 	"github.com/majiddarvishan/neta-go"
 )
 
+type applicationLogger interface {
+	Debug(string, ...any)
+	Info(string, ...any)
+	Warn(string, ...any)
+	Error(string, ...any)
+}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -38,72 +27,68 @@ func main() {
 }
 
 func run() error {
-	kind := flag.String("logger", "fluxlog", "logger handed to neta: fluxlog, slog or none")
+	kind := flag.String("logger", "fluxlog", "application event logger: fluxlog, slog or none")
 	flag.Parse()
-
 	logger, closeLogger, err := buildLogger(*kind)
 	if err != nil {
 		return err
 	}
 	defer closeLogger()
-
-	// The same option shape is used for every case. A nil logger (the "none"
-	// case) is identical to not passing the option at all.
-	var serverOptions []neta.ServerOption
-	var clientOptions []neta.ClientOption
-	if logger != nil {
-		serverOptions = append(serverOptions, neta.WithServerLogger(logger))
-		clientOptions = append(clientOptions, neta.WithClientLogger(logger))
+	handlers := func(owner string) neta.Handlers {
+		return neta.Handlers{
+			OnBound: func(conn neta.Connection) {
+				if logger != nil {
+					logger.Info("connection bound", "owner", owner, "connection_id", uint64(conn.Info().ID))
+				}
+			},
+			OnClose: func(info neta.ConnectionInfo, cause error) {
+				if logger != nil {
+					logger.Info("connection closed", "owner", owner, "connection_id", uint64(info.ID), "cause", cause)
+				}
+			},
+			OnInternalError: func(e neta.InternalError) {
+				if logger != nil {
+					logger.Error("internal error", "owner", owner, "scope", e.Scope, "cause", e.Cause, "stack", string(e.Stack))
+				}
+			},
+		}
 	}
-
-	var server *neta.Server // handlers run only after Start
-	server, err = neta.NewServer(append([]neta.ServerOption{
-		neta.WithServerListenAddress("127.0.0.1:0"),
-		neta.WithServerOnRequestHandler(func(systemID string, req neta.Request) {
-			_ = server.SendResponse(req, append([]byte("echo: "), req.Payload...), neta.StatusOK)
-		}),
-	}, serverOptions...)...)
+	serverHandlers := handlers("Server")
+	serverHandlers.OnRequest = func(req neta.IncomingRequest) {
+		if err := req.Reply(append([]byte("echo: "), req.Payload...), neta.StatusOK); err != nil && logger != nil {
+			logger.Error("Reply", "cause", err)
+		}
+	}
+	server, err := neta.NewServer(neta.ServerConfig{ListenAddress: "127.0.0.1:0", Handlers: serverHandlers})
 	if err != nil {
 		return fmt.Errorf("NewServer: %w", err)
 	}
 	if err := server.Start(); err != nil {
 		return fmt.Errorf("Server.Start: %w", err)
 	}
-	defer stop("Server", server.Stop)
-
-	client, err := neta.NewClient(append([]neta.ClientOption{
-		neta.WithClientAddress(server.Addr().String()),
-		neta.WithClientSystemID("custom-logger-demo"),
-	}, clientOptions...)...)
+	defer stop("Server", server.Stop, server.WaitCallbacks)
+	client, err := neta.NewClient(neta.ClientConfig{Address: server.Addr().String(), SystemID: "custom-logger-demo", BindType: neta.BindUniDirectional, Handlers: handlers("Client")})
 	if err != nil {
 		return fmt.Errorf("NewClient: %w", err)
 	}
-	defer stop("Client", client.Stop)
-
+	defer stop("Client", client.Stop, client.WaitCallbacks)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := client.Connect(ctx); err != nil {
 		return fmt.Errorf("Connect: %w", err)
 	}
-
 	response, err := client.Request(ctx, []byte("hello"))
 	if err != nil {
 		return fmt.Errorf("Request: %w", err)
 	}
 	fmt.Printf("response: status=%d payload=%q\n", response.Status, response.Payload)
-
-	// Close the Session explicitly so the "session closed" events are logged
-	// on both sides before the owners stop.
-	if session, ok := client.CurrentSession(); ok {
-		session.Close()
-		<-session.Done()
+	if conn, ok := client.Connection(); ok {
+		conn.Close()
 	}
 	return nil
 }
 
-// buildLogger returns the neta.Logger for kind (nil for "none") and a
-// function that releases it.
-func buildLogger(kind string) (neta.Logger, func(), error) {
+func buildLogger(kind string) (applicationLogger, func(), error) {
 	switch kind {
 	case "fluxlog":
 		config := fluxlog.DefaultConfig()
@@ -115,7 +100,6 @@ func buildLogger(kind string) (neta.Logger, func(), error) {
 		}
 		return newFluxlogAdapter(logger), func() { _ = logger.Close() }, nil
 	case "slog":
-		// *slog.Logger implements neta.Logger as is.
 		return slog.New(slog.NewTextHandler(os.Stdout, nil)), func() {}, nil
 	case "none":
 		return nil, func() {}, nil
@@ -124,10 +108,13 @@ func buildLogger(kind string) (neta.Logger, func(), error) {
 	}
 }
 
-func stop(name string, stopFn func(context.Context) error) {
+func stop(name string, stopFn, waitFn func(context.Context) error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if err := stopFn(ctx); err != nil {
 		log.Printf("%s.Stop: %v", name, err)
+	}
+	if err := waitFn(ctx); err != nil {
+		log.Printf("%s.WaitCallbacks: %v", name, err)
 	}
 }
