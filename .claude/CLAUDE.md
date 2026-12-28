@@ -24,17 +24,19 @@ restart/reconnect smoke passed. All 189 recorded build inputs match that HEAD.
 Evidence: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE3_2026-12-28.md`.
 The completion docs were committed as `12c6d9c4bc6751ad54b11081b08f60fd8d03de6e`.
 The continuation commit `665dcdc3f582fdcf1c8b2531f5da03f40492b22b` was pushed and verified.
-Phase 4 rows 401–425 started under §106 on 2026-12-28 at that clean HEAD.
-Controlled tests and safe-boundary internal panic containment/OnInternalError delivery
-are in progress, not accepted. Local checks passed on 198 fixed working inputs:
-38 focused top-level / 480 leaves; race/shuffle ×20 (2980 top-level / 17480 test
-leaves plus one Example), make ci and real restart/reconnect smoke. Evidence and
-remaining panic-boundary/report-saturation/Stop work are recorded in
-`.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE4_2026-12-28.md`.
-All 56 Phase 4–6 rows remain open. On 2026-12-28 the owner explicitly authorized
-committing/pushing the current Phase 4 WIP and continuation records to the current branch;
-consult Git and the newest HANDOFF entry for the operation result. This is not standing
-authorization for future commits/pushes. No release, performance
+Phase 4 rows 401–425 and Phase 5 rows 501–527 have local acceptance under
+§106–107; Phase 6 row 601 has local mixed-version/behavioral evidence under §108.
+Their reports are in `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE{4,5,6}_2026-12-28.md`.
+They were preserved with the Phase 6 readiness records in `93e8c1d0686696a28f1d89e68edf30d244d714bb`.
+GF-602/603 remain OPEN / NOT_RUN pending admitted two-host hardware, clock and
+instrument capacity; GF-604 has a report and technical HOLD, with the owner's
+publication decision pending. On 2026-12-28 §110 authorized completing the R5
+load generator/raw recorder and local tests, explicitly deferring the actual R5
+campaign until the lab is ready. Tool code is isolated in `internal/r5`, `cmd/r5`
+and `scripts/qualification`; see `design/R5-TOOLS.fa.md` and the newest HANDOFF
+for verification evidence. Do not equate local smoke or dry diagnostics with
+120k/s qualification, one-way latency acceptance or the 720m-request run.
+The earlier save/push authorizations are not standing authorization for future commits/pushes. No release, performance
 qualification or whole-runtime readiness claim.
 Older Phase Q qualification remains separate.
 
