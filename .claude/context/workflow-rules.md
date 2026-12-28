@@ -18,10 +18,13 @@ run as an owner-gated, evidence-driven process; these rules are as important as 
   through row 209 under §104; the root facade now exposes `internal/gofirst`.
   Rows 201–209, Phase 3 rows 301–307, Phase 4 rows 401–425, Phase 5 rows
   501–527 and Phase 6 row 601 have recorded local acceptance (§104–108).
-  GF-602/603 remain NOT_RUN pending admitted hardware/clock/tool capacity;
-  GF-604 awaits actual R5 evidence and the owner's publication decision.
-  §110 authorizes R5 generator/recorder tooling and local tests only in this turn;
-  the actual R5 campaign is explicitly deferred until the lab is ready.
+  GF-602/603 remain OPEN for the complete D-078 matrix/durability;
+  GF-604 awaits R5 evidence and the owner's publication decision. Owner §112
+  superseded §110's lab-only deferral: run diagnostics on THIS host and put
+  two-host 10 Gb/s into backlog. Full raw/sort storage is separately blocked;
+  short probes are not the complete campaign. Owner §113 requests TCP diagnosis,
+  including controlled profiler/temporary tool overlays, NOT applying runtime
+  fixes. Measured hotspots do not authorize a fix, default change or qualification.
   None of these starts/acceptances authorizes automatic commit/push or publication.
   Keep later rows OPEN/PARTIAL until their own full acceptance tests exist.
   This supersedes the older freeze only within the

@@ -260,7 +260,7 @@ func phase3InboundAwait(t *testing.T, r *bindRegistry, stats func() Stats, condi
 	defer cancel()
 	for {
 		r.mu.Lock()
-		changed := r.changed
+		changed := r.changeLocked()
 		r.mu.Unlock()
 		got := stats()
 		if condition(got) {

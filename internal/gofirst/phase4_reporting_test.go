@@ -315,6 +315,9 @@ func TestPhase4InternalBindBoundaries(t *testing.T) {
 						r = client.owner.connector.owner
 					}
 					phase2AwaitRegistry(t, r, func() bool { return r.preBind == 0 && r.internalSources == 0 && r.internalReports == 0 })
+					// Local fault reporting does not acknowledge the peer's Bind cleanup.
+					remote := server.owner.owner
+					phase2AwaitRegistry(t, remote, func() bool { return remote.preBind == 0 && len(remote.entries) == 0 })
 					if closes.Load() != 0 {
 						t.Fatal("unpublished Bind emitted OnClose")
 					}

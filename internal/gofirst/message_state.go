@@ -26,6 +26,9 @@ func newMessageOwner(settings runtimeSettings, handlers Handlers, server bool) *
 type messageSession struct {
 	used                          Stats
 	pending                       map[uint32]*pendingRequest
+	deadlines                     pendingDeadlines
+	writeWake, timerWake          chan struct{}
+	timerDeadline                 time.Time
 	next                          uint32
 	out, controls                 []*outgoingFrame
 	busy                          busyQueue
@@ -52,6 +55,7 @@ type requestResult struct {
 type pendingRequest struct {
 	sequence                         uint32
 	deadline                         time.Time
+	deadlineIndex                    int
 	max                              int
 	async                            bool
 	done                             Completion
@@ -124,6 +128,16 @@ func (e *bindEntry) signalMessagesLocked() {
 		e.handle.stats = e.messages.used
 		e.handle.mu.Unlock()
 	}
+	if m := e.messages; m != nil {
+		if e.closed || len(m.out) != 0 || len(m.controls) != 0 || m.busy.count != 0 ||
+			(m.draining && !m.unbindSent && len(m.pending) == 0 && m.opportunities == 0) {
+			signalWake(m.writeWake)
+		}
+		deadline := e.nextTimerDeadlineLocked()
+		if e.closed || !deadline.IsZero() && (m.timerDeadline.IsZero() || deadline.Before(m.timerDeadline)) {
+			signalWake(m.timerWake)
+		}
+	}
 	e.owner.signalLocked()
 }
 
@@ -177,6 +191,7 @@ func (e *bindEntry) completeLocked(p *pendingRequest, response Response, cause e
 	}
 	m, o := e.messages, e.owner.messages
 	p.completed = true
+	m.deadlines.remove(p)
 	delete(m.pending, p.sequence)
 	m.used.Pending--
 	o.used.Pending--

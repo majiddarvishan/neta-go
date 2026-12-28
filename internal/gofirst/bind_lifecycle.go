@@ -16,6 +16,13 @@ func (r *bindRegistry) startCloseWorkersLocked() {
 		r.lifecycleWorkers++
 		go r.runCloseWorker()
 	}
+	r.wakeLifecycleLocked()
+}
+
+func (r *bindRegistry) wakeLifecycleLocked() {
+	if len(r.closeEvents) != 0 || len(r.internalEvents) != 0 {
+		signalWake(r.lifecycleWake)
+	}
 }
 
 func (r *bindRegistry) runCloseWorker() {
@@ -38,6 +45,7 @@ func (r *bindRegistry) runCloseWorker() {
 			r.fillInternalLocked()
 			r.internalTurn = false
 			r.lifecycleRunning++
+			r.wakeLifecycleLocked()
 			r.signalLocked()
 			r.mu.Unlock()
 			r.deliverInternal(event)
@@ -50,6 +58,7 @@ func (r *bindRegistry) runCloseWorker() {
 			r.closeEvents[0] = nil
 			r.closeEvents = r.closeEvents[1:]
 			r.lifecycleRunning++
+			r.wakeLifecycleLocked()
 			r.mu.Unlock()
 			r.deliverClose(event)
 			idleDeadline = time.Now().Add(r.lifecycleIdle)
@@ -59,11 +68,11 @@ func (r *bindRegistry) runCloseWorker() {
 			r.mu.Unlock()
 			return
 		}
-		changed := r.changed
 		r.mu.Unlock()
 		timer.Reset(time.Until(idleDeadline))
 		select {
-		case <-changed:
+		case <-r.lifecycleWake:
+		case <-r.workerStop:
 		case <-timer.C:
 		}
 	}

@@ -28,14 +28,26 @@ Phase 4 rows 401–425 and Phase 5 rows 501–527 have local acceptance under
 §106–107; Phase 6 row 601 has local mixed-version/behavioral evidence under §108.
 Their reports are in `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE{4,5,6}_2026-12-28.md`.
 They were preserved with the Phase 6 readiness records in `93e8c1d0686696a28f1d89e68edf30d244d714bb`.
-GF-602/603 remain OPEN / NOT_RUN pending admitted two-host hardware, clock and
-instrument capacity; GF-604 has a report and technical HOLD, with the owner's
-publication decision pending. On 2026-12-28 §110 authorized completing the R5
-load generator/raw recorder and local tests, explicitly deferring the actual R5
-campaign until the lab is ready. Tool code is isolated in `internal/r5`, `cmd/r5`
-and `scripts/qualification`; see `design/R5-TOOLS.fa.md` and the newest HANDOFF
-for verification evidence. Do not equate local smoke or dry diagnostics with
-120k/s qualification, one-way latency acceptance or the 720m-request run.
+GF-602/603 remain OPEN for the complete D-078 matrix/durability; GF-604 has a
+report and technical HOLD, with the owner's publication decision pending.
+On 2026-12-28 §112 superseded the lab-only deferral: diagnose/fix generator lag,
+run and record evaluation on the CURRENT host, and move two-host 10 Gb/s to
+R5-10G-BACKLOG. Lack of the lab must not block local diagnostics. Full raw/sort
+capacity is a separate observed blocker (about 1.119 TB raw / 691 GB scratch,
+versus about 253 GB / 132 GB free); do not silently shorten the protocol and
+call it complete. Hybrid timer/spin and byte-identical payload optimization are
+tooling-only. Explicit single-host scope uses Linux CLOCK_MONOTONIC with matching
+boot ID AND time namespace, never fake PTP/clock.csv or RTT/2. Tool code remains
+isolated in `internal/r5`, `cmd/r5`, and `scripts/qualification`; see
+`design/R5-TOOLS.fa.md`, the newest HANDOFF and
+`.codex/archive/rev-2026-12/NETA_GO_R5_LOCAL_2026-12-28.md` for local evidence.
+The follow-up §113 TCP diagnosis is recorded in
+`.codex/archive/rev-2026-12/NETA_GO_R5_TCP_DIAGNOSIS_2026-12-28.md`: repeated pending
+scans/global notification and lock contention are measured hotspots; response
+credits and incoming queue caps explain distinct refusal classes. No runtime fix
+has been applied or authorized by the diagnosis request.
+Short local probes do not establish dedicated two-host qualification, accepted
+one-way SLA, the complete 75-run matrix or the 720m-request run.
 The earlier save/push authorizations are not standing authorization for future commits/pushes. No release, performance
 qualification or whole-runtime readiness claim.
 Older Phase Q qualification remains separate.

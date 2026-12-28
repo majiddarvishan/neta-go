@@ -97,6 +97,10 @@ type bindRegistry struct {
 	closeUsed        int
 	closeEvents      []*closeEvent
 	changed          chan struct{}
+	applicationWake  chan struct{}
+	completionWake   chan struct{}
+	lifecycleWake    chan struct{}
+	workerStop       chan struct{}
 	wantClose        bool
 
 	closeHandler     func(connectionInfo, error)
@@ -166,13 +170,31 @@ func newBindRegistry(limits bindLimits, wantClose bool) (*bindRegistry, error) {
 	return &bindRegistry{
 		limits: limits, ctx: ctx, cancel: cancel, wantClose: wantClose,
 		entries: make(map[connectionID]*bindEntry), systems: make(map[string]*bindEntry),
-		changed: make(chan struct{}),
+		applicationWake: make(chan struct{}, 1), completionWake: make(chan struct{}, 1),
+		lifecycleWake: make(chan struct{}, 1), workerStop: make(chan struct{}),
 	}, nil
 }
 
+// Subscription and condition checks use the same owner lock as notification.
+func (r *bindRegistry) changeLocked() <-chan struct{} {
+	if r.changed == nil {
+		r.changed = make(chan struct{})
+	}
+	return r.changed
+}
+
 func (r *bindRegistry) signalLocked() {
-	close(r.changed)
-	r.changed = make(chan struct{})
+	if r.changed != nil {
+		close(r.changed)
+		r.changed = nil
+	}
+}
+
+func signalWake(wake chan struct{}) {
+	select {
+	case wake <- struct{}{}:
+	default:
+	}
 }
 
 func (r *bindRegistry) begin(ctx context.Context, conn net.Conn, timeout time.Duration) (*bindEntry, error) {
@@ -295,7 +317,7 @@ func (e *bindEntry) publish() (connection, error) {
 	}
 	e.published = true
 	if r.messages != nil {
-		e.messages = &messageSession{pending: make(map[uint32]*pendingRequest), lastActivity: time.Now(), used: Stats{ActiveSessions: 1}}
+		e.messages = &messageSession{pending: make(map[uint32]*pendingRequest), writeWake: make(chan struct{}, 1), timerWake: make(chan struct{}, 1), lastActivity: time.Now(), used: Stats{ActiveSessions: 1}}
 	}
 	e.info.State = "bound"
 	e.handle = &connectionHandle{info: e.info, entry: e}
@@ -424,6 +446,7 @@ func (r *bindRegistry) stopCause(cause error) {
 		return
 	}
 	r.stopped = true
+	close(r.workerStop)
 	r.terminalCause = cause
 	entries := make([]*bindEntry, 0, len(r.entries))
 	for _, e := range r.entries {
@@ -447,7 +470,7 @@ func (r *bindRegistry) takeClose(ctx context.Context) (*closeEvent, error) {
 			r.mu.Unlock()
 			return e, nil
 		}
-		changed := r.changed
+		changed := r.changeLocked()
 		r.mu.Unlock()
 		select {
 		case <-changed:
@@ -461,7 +484,7 @@ func (r *bindRegistry) waitQuiescent(ctx context.Context) error {
 	for {
 		r.mu.Lock()
 		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closeUsed == 0 && r.internalReports == 0 && r.internalSources == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0 && (r.messages == nil || r.messages.completionWorkers == 0 && r.messages.used.AsyncSlots == 0 && r.messages.used.ResponseBytes == 0 && r.messages.used.ApplicationBytes == 0)
-		changed := r.changed
+		changed := r.changeLocked()
 		r.mu.Unlock()
 		if done {
 			return nil

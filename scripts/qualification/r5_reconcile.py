@@ -34,6 +34,9 @@ bound must cover interpolation and timestamp errors between witnesses. B wall
 samples are mapped to A by piecewise-linear inversion, never by RTT/2. Fractional
 integer conversion adds 1 ns conservatively to E. Witness validity here is
 syntactic/arithmetic, NOT independent verification of physical synchronization.
+With --same-host-monotonic, matching single-host manifests instead declare a common
+Linux CLOCK_MONOTONIC epoch in MonoNS/WallNS/PlanNS. Identity mapping has zero
+domain-conversion error only, not zero timestamp overhead or PTP qualification.
 
 Memory is O(chunk_records + fan_in + configured sessions/time buckets), not
 O(requests). Events and latency samples use fixed-record external sorts, with
@@ -385,6 +388,62 @@ def _acquire(directory, manifest, metadata, host, sorter, raw_issues, ranges, di
         raw_issues.add("RECORDER_DROPS_OR_WRITE_ERRORS", host)
 
 
+class SameHostClockWitness:
+    """Manifest-declared Linux common epoch; not environment/clock provenance."""
+    def __init__(self, a, b, ranges, external_clock=None):
+        self.valid, self.error, self.reasons = True, 0, Issues()
+        self.metadata = {
+            "available": True, "domain": "linux-clock-monotonic", "boot_id": None, "time_namespace": None,
+            "timestamp_field": "WallNS", "before_and_after": False,
+            "max_sample_gap_ns": None, "timestamp_overhead_bound_ns": None,
+            "error_bound_scope": "clock-domain identity mapping only; timestamp overhead is not bounded",
+            "scope": "R5-LOCAL Linux same-host common clock only; manifest observations, not physical host, PTP, generator or environment admission",
+            "observed_event_ranges_ns": {host: {"first": low, "last": high}
+                                         for host, (low, high) in zip(("a", "b"), ranges)},
+        }
+        if external_clock is not None:
+            self.invalidate("SAME_HOST_EXTERNAL_CLOCK_CONFLICT", "--clock cannot accompany --same-host-monotonic")
+        identities = []
+        for host, manifest in zip(("a", "b"), (a, b)):
+            metadata = manifest.get("clock")
+            if manifest.get("scope") != "single-host" or not isinstance(metadata, dict):
+                self.invalidate("SAME_HOST_CLOCK_METADATA_INVALID", host)
+                continue
+            boot, namespace = metadata.get("boot_id"), metadata.get("time_namespace")
+            if (not isinstance(boot, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", boot) or
+                    boot == "00000000-0000-0000-0000-000000000000" or
+                    not isinstance(namespace, str) or not re.fullmatch(r"time:\[[1-9][0-9]{0,19}\]", namespace) or
+                    metadata.get("domain") != "linux-clock-monotonic" or
+                    metadata.get("shared_host_clock") is not True or
+                    metadata.get("timestamp_field") != "WallNS" or metadata.get("utc_is_manifest_only") is not True):
+                self.invalidate("SAME_HOST_CLOCK_METADATA_INVALID", host)
+                continue
+            identities.append((boot, namespace))
+        if len(identities) == 2 and identities[0] == identities[1]:
+            self.metadata.update(boot_id=identities[0][0], time_namespace=identities[0][1])
+        else:
+            self.invalidate("SAME_HOST_CLOCK_METADATA_INVALID", "matching valid boot IDs and time namespaces required")
+        if any(low is None or high is None or low <= 0 or high < low for low, high in ranges):
+            self.invalidate("SAME_HOST_CLOCK_RANGE_INVALID", "positive offers/handlers required on both hosts")
+
+    def to_a(self, host, timestamp):
+        if not self.valid or host not in (0, 1) or not 0 < timestamp < (1 << 63):
+            raise EvidenceError("same-host monotonic clock unavailable or timestamp invalid")
+        return timestamp
+
+    def invalidate(self, code, detail=""):
+        self.valid = False
+        self.reasons.add(code, detail)
+
+    def output(self):
+        return {**self.metadata, "verified": self.valid,
+                "residual_error_bound_ns": self.error if self.valid else None,
+                "issues": self.reasons.output()}
+
+    def close(self):
+        pass
+
+
 class ClockWitness:
     """Disk indexed clock samples; no unbounded CSV/sample list in heap."""
     def __init__(self, path, temporary, ranges):
@@ -671,6 +730,8 @@ class Stream:
                 identity_wrong = True
                 self.problem("EVENT_ON_WRONG_HOST", f"id={ident} kind={kind}")
                 continue
+            if isinstance(clock, SameHostClockWitness) and clock.valid and (mono <= 0 or mono != wall or plan <= 0):
+                clock.invalidate("SAME_HOST_CLOCK_EVENT_INVALID", f"id={ident}: positive shared MonoNS/WallNS and PlanNS required")
             numbers[kind] += 1
             first.setdefault(kind, row)
             if kind in (3, 4):
@@ -786,6 +847,10 @@ class Stream:
             self.add_sample(2, completion[10] - offer[10], expected_session, window)
             if clock.valid:
                 try:
+                    if isinstance(clock, SameHostClockWitness):
+                        chain = [first[kind][10] for kind in (1, 3, 5)]
+                        if chain != sorted(chain) or first[2][10] < chain[0] or first[4][10] < chain[1]:
+                            raise EvidenceError("same-host event chain is not monotonic (API returns may follow callback)")
                     handler = first[3]
                     source_a = clock.to_a(source, offer[11])
                     handler_a = clock.to_a(1 - source, handler[11])
@@ -917,7 +982,7 @@ def _base_result():
             "streams": [], "issues": []}
 
 
-def reconcile(a, b, *, clock=None, chunk_records=DEFAULT_CHUNK_RECORDS, fan_in=32, temp_root=None):
+def reconcile(a, b, *, clock=None, same_host_monotonic=False, chunk_records=DEFAULT_CHUNK_RECORDS, fan_in=32, temp_root=None):
     """Return JSON-ready evidence-only metrics; invalid evidence is INCONCLUSIVE.
 
     Programmer/CLI resource option errors raise ValueError. Input integrity and
@@ -928,6 +993,9 @@ def reconcile(a, b, *, clock=None, chunk_records=DEFAULT_CHUNK_RECORDS, fan_in=3
     if not integer(fan_in, 2) or fan_in > MAX_FAN_IN:
         raise ValueError(f"fan_in must be 2..{MAX_FAN_IN}")
     result = _base_result()
+    if same_host_monotonic:
+        result.update(result_scope="R5-LOCAL_SINGLE_HOST_DIAGNOSTIC",
+                      evidence_scope="supplied single-host Linux common-clock diagnostics only; no cross-host clock bound, hardware/PTP, generator qualification, environment or R5 admission")
     raw_issues, issues = Issues(), Issues()
     a, b = Path(a).resolve(), Path(b).resolve()
     witness = None
@@ -950,7 +1018,8 @@ def reconcile(a, b, *, clock=None, chunk_records=DEFAULT_CHUNK_RECORDS, fan_in=3
             with disconnect_path.open("xb") as disconnects:
                 _acquire(a, ma, ia, 0, events, raw_issues, ranges, disconnects, result["diagnostics"])
                 _acquire(b, mb, ib, 1, events, raw_issues, ranges, disconnects, result["diagnostics"])
-            witness = ClockWitness(clock, temporary, ranges)
+            witness = (SameHostClockWitness(ma, mb, ranges, clock) if same_host_monotonic
+                       else ClockWitness(clock, temporary, ranges))
             streams = {(phase, direction): Stream(phase, direction, config, directions, samples, issues)
                        for phase in (1, 2) for direction in directions}
             for key, grouped in itertools.groupby(events.rows(), key=lambda row: (row[3], row[4], row[1])):
@@ -1053,6 +1122,7 @@ def main(argv=None):
     parser.add_argument("--a", type=Path, required=True)
     parser.add_argument("--b", type=Path, required=True)
     parser.add_argument("--clock", type=Path)
+    parser.add_argument("--same-host-monotonic", action="store_true", help="explicit single-host Linux common-clock diagnostics; incompatible with --clock")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--chunk-records", type=_bounded_int(1, MAX_CHUNK_RECORDS), default=DEFAULT_CHUNK_RECORDS)
     parser.add_argument("--fan-in", type=_bounded_int(2, MAX_FAN_IN), default=32)
@@ -1064,7 +1134,8 @@ def main(argv=None):
         parser.error("output must be outside both evidence directories")
     if output.exists():
         parser.error("output already exists; refusing to overwrite")
-    result = reconcile(args.a, args.b, clock=args.clock, chunk_records=args.chunk_records, fan_in=args.fan_in)
+    result = reconcile(args.a, args.b, clock=args.clock, same_host_monotonic=args.same_host_monotonic,
+                       chunk_records=args.chunk_records, fan_in=args.fan_in)
     output.parent.mkdir(parents=True, exist_ok=True)
     try:
         with output.open("x", encoding="utf-8") as stream:

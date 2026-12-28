@@ -357,7 +357,9 @@ func TestPhase4InternalFinalizationRaces(t *testing.T) {
 							entry.mu.Lock()
 							registry.mu.Lock()
 							if p := entry.messages.pending[frame.Header.Sequence]; p != nil {
+								entry.messages.deadlines.remove(p)
 								p.deadline = time.Now().Add(-time.Second)
+								entry.messages.deadlines.add(p)
 							}
 							entry.signalMessagesLocked()
 							registry.mu.Unlock()

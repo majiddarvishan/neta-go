@@ -73,11 +73,12 @@ func requestOn(ctx context.Context, conn connection, payload []byte, done Comple
 		return Response{}, &RequestError{NotSent, ErrInvalidArgument}
 	}
 	p := &pendingRequest{sequence: sequence, max: max, async: async, done: done,
-		result: make(chan requestResult, 1), deadline: time.Now().Add(*r.messages.settings.session.RequestTimeout), credit: int64(max + wire.HeaderSize)}
+		result: make(chan requestResult, 1), deadline: time.Now().Add(*r.messages.settings.session.RequestTimeout), deadlineIndex: -1, credit: int64(max + wire.HeaderSize)}
 	frame := &outgoingFrame{bytes: frameBytes, queued: true}
 	p.frame = frame
 	m, o := e.messages, r.messages
 	m.pending[sequence] = p
+	m.deadlines.add(p)
 	m.used.Pending++
 	o.used.Pending++
 	m.used.ResponseBytes += p.credit
@@ -352,10 +353,13 @@ func (e *bindEntry) writeMessages(socket net.Conn) {
 			m.busyBurst = 0
 		}
 		if frame == nil {
-			changed := r.changed
 			r.mu.Unlock()
 			e.mu.Unlock()
-			<-changed
+			select {
+			case <-m.writeWake:
+			case <-r.workerStop:
+			case <-e.done:
+			}
 			continue
 		}
 		e.releaseOutputLocked(frame, false)

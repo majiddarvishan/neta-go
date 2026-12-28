@@ -76,7 +76,7 @@ func runMessageStop(ctx context.Context, r *bindRegistry, shutdown func()) {
 		}
 		r.mu.Lock()
 		done := len(r.entries) == 0 && r.dials == 0 && r.acceptors == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closing == 0 && r.setups == 1
-		changed := r.changed
+		changed := r.changeLocked()
 		r.mu.Unlock()
 		if done {
 			break
@@ -93,7 +93,7 @@ func runMessageStop(ctx context.Context, r *bindRegistry, shutdown func()) {
 	for {
 		r.mu.Lock()
 		done := len(r.entries) == 0 && r.dials == 0 && r.acceptors == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closing == 0 && r.setups == 1
-		changed := r.changed
+		changed := r.changeLocked()
 		r.mu.Unlock()
 		if done {
 			break

@@ -561,7 +561,7 @@ func TestPhase4OwnershipDelayedResponseDuringStop(t *testing.T) {
 			registry := r.server.owner.owner
 			for {
 				registry.mu.Lock()
-				changed := registry.changed
+				changed := registry.changeLocked()
 				registry.mu.Unlock()
 				entry.mu.Lock()
 				draining := entry.messages.draining

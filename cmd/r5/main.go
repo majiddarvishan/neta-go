@@ -33,6 +33,7 @@ type options struct {
 	planSHA                                            string
 	capacity                                           int
 	serveFor, readyTimeout                             time.Duration
+	spinWindow                                         time.Duration
 }
 
 func parse(args []string) (options, error) {
@@ -42,7 +43,7 @@ func parse(args []string) (options, error) {
 	f.StringVar(&o.implementation, "implementation", "candidate", "candidate or reference")
 	f.StringVar(&o.address, "address", "127.0.0.1:9705", "listen or remote address")
 	f.StringVar(&o.output, "output", "", "fresh immediate child directory of artifacts/")
-	f.StringVar(&o.scope, "scope", "local", "local or lab-unqualified (does not admit environment)")
+	f.StringVar(&o.scope, "scope", "local", "local, single-host, or lab-unqualified (does not admit environment)")
 	f.StringVar(&o.plan, "plan", "", "r5_plan.py plan-and-admission.json; select one run-id")
 	f.StringVar(&o.finishBarrier, "finish-barrier", "", "keep sockets open after load until this initially absent control file appears; required for bidirectional")
 	f.StringVar(&o.cfg.RunID, "run-id", "", "preallocated run identity (required)")
@@ -58,6 +59,7 @@ func parse(args []string) (options, error) {
 	f.IntVar(&o.cfg.SyncWorkers, "sync-workers", 64, "bounded independent Sync callers")
 	f.IntVar(&o.cfg.Queue, "sync-queue", 4096, "bounded Sync scheduling queue")
 	f.IntVar(&o.capacity, "recorder-capacity", 65536, "bounded event queue slots")
+	f.DurationVar(&o.spinWindow, "spin-window", 100*time.Microsecond, "bounded busy-wait window before each scheduled deadline; zero keeps timer-only diagnostic pacing")
 	f.DurationVar(&o.serveFor, "serve-for", 0, "optional receiver lifetime after all sessions ready; zero waits for signal")
 	f.DurationVar(&o.readyTimeout, "ready-timeout", 10*time.Second, "maximum wait for all sessions")
 	if err := f.Parse(args); err != nil {
@@ -80,13 +82,13 @@ func parse(args []string) (options, error) {
 	if o.implementation == "reference" && o.cfg.Mode == "T" {
 		return o, errors.New("reference has no T response-size contract")
 	}
-	if o.scope != "local" && o.scope != "lab-unqualified" {
+	if o.scope != "local" && o.scope != "single-host" && o.scope != "lab-unqualified" {
 		return o, errors.New("invalid scope")
 	}
 	if o.scope == "lab-unqualified" && o.plan == "" {
 		return o, errors.New("lab runs require a preallocated planner run ID")
 	}
-	if o.capacity < 1 || o.capacity > 4_194_304 || o.readyTimeout <= 0 || o.serveFor < 0 {
+	if o.capacity < 1 || o.capacity > 4_194_304 || o.readyTimeout <= 0 || o.serveFor < 0 || o.spinWindow < 0 || o.spinWindow > time.Millisecond {
 		return o, errors.New("invalid recorder capacity or lifecycle duration")
 	}
 	if o.finishBarrier != "" {
@@ -108,12 +110,12 @@ func parse(args []string) (options, error) {
 	if err := r5.ValidateConfig(c); err != nil {
 		return o, err
 	}
-	if o.scope == "local" {
+	if o.scope == "local" || o.scope == "single-host" {
 		host, _, err := net.SplitHostPort(o.address)
 		if err != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
 			return o, errors.New("local diagnostics require a numeric loopback address")
 		}
-		if o.cfg.Duration > 2*time.Second || o.cfg.Warmup > time.Second || o.cfg.IdleBefore != 0 || o.cfg.IdleAfter != 0 || (o.role != "dry" && o.cfg.Rate > 2000) {
+		if o.scope == "local" && (o.cfg.Duration > 2*time.Second || o.cfg.Warmup > time.Second || o.cfg.IdleBefore != 0 || o.cfg.IdleAfter != 0 || (o.role != "dry" && o.cfg.Rate > 2000)) {
 			return o, errors.New("local scope permits at most 2s, 1s warmup, no idle periods, and 2000 network requests/s")
 		}
 	}
@@ -285,7 +287,32 @@ func run(ctx context.Context, o options) error {
 		_ = events.Close()
 		return err
 	}
-	clock := r5.NewRealClock()
+	var clock r5.Clock = r5.NewRealClockWithSpin(o.spinWindow)
+	clockInfo := map[string]any{"domain": "process-monotonic+unix-realtime", "shared_host_clock": false, "timestamp_field": "WallNS"}
+	if o.scope == "single-host" {
+		clock, err = r5.NewSharedClock(o.spinWindow)
+		if err != nil {
+			_ = rec.Close()
+			_ = eventBuffer.Flush()
+			_ = events.Close()
+			return err
+		}
+		boot, e := os.ReadFile("/proc/sys/kernel/random/boot_id")
+		if e != nil {
+			_ = rec.Close()
+			_ = eventBuffer.Flush()
+			_ = events.Close()
+			return e
+		}
+		timeNS, e := os.Readlink("/proc/self/ns/time")
+		if e != nil {
+			_ = rec.Close()
+			_ = eventBuffer.Flush()
+			_ = events.Close()
+			return e
+		}
+		clockInfo = map[string]any{"domain": "linux-clock-monotonic", "boot_id": strings.TrimSpace(string(boot)), "time_namespace": timeNS, "shared_host_clock": true, "timestamp_field": "WallNS", "utc_is_manifest_only": true}
+	}
 	engineCfg := o.cfg
 	if engineCfg.Workload == "bidirectional" {
 		engineCfg.Workload = "async"
@@ -390,6 +417,9 @@ func run(ctx context.Context, o options) error {
 			runErr = errors.Join(runErr, e)
 		}
 	}
+	if c, ok := clock.(interface{ Err() error }); ok {
+		runErr = errors.Join(runErr, c.Err())
+	}
 	build, buildOK := debug.ReadBuildInfo()
 	if !buildOK {
 		runErr = errors.Join(runErr, errors.New("running build metadata unavailable"))
@@ -412,7 +442,12 @@ func run(ctx context.Context, o options) error {
 	manifest["error"] = errText(runErr)
 	manifest["source_identity_scope"] = "checkout observed at process startup; running image is hashed via /proc/self/exe; build metadata identifies its compiled revision"
 	manifest["finish_barrier_used"] = o.finishBarrier != ""
+	manifest["clock"] = clockInfo
+	if o.scope == "single-host" {
+		manifest["actual_R5_execution"] = "R5_LOCAL_SINGLE_HOST_NOT_10G_QUALIFICATION"
+	}
 	manifest["recorder_file_buffer_bytes"] = 1 << 20
+	manifest["pacing"] = map[string]any{"mode": "hybrid_timer_spin", "spin_window_ns": o.spinWindow.Nanoseconds(), "cpu_cost_in_process_metrics": true, "schedule_reset": false}
 	if e = writeJSON(filepath.Join(out, "manifest.json"), manifest); e != nil {
 		runErr = errors.Join(runErr, e)
 	}

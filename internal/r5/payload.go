@@ -1,6 +1,7 @@
 package r5
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -8,6 +9,16 @@ import (
 )
 
 var errPayload = errors.New("invalid R5 payload")
+
+// The body is a repeating ascending-byte sequence; a shifted immutable template
+// is byte-identical to constructing the same 972-byte pattern per request.
+var payloadPattern = func() [PayloadSize + 256]byte {
+	var p [PayloadSize + 256]byte
+	for i := range p {
+		p[i] = byte(i)
+	}
+	return p
+}()
 
 type Identity struct {
 	ID        uint64
@@ -33,9 +44,9 @@ func EncodePayload(token [16]byte, id Identity) [PayloadSize]byte {
 	p[36], p[37] = id.Phase, id.Direction
 	binary.LittleEndian.PutUint64(p[40:48], uint64(id.PlanNS))
 	binary.LittleEndian.PutUint32(p[48:52], crc32.ChecksumIEEE(p[:48]))
-	for i := 52; i < len(p); i++ {
-		p[i] = byte(uint64(i) + id.ID + uint64(id.Session)*17 + uint64(id.Phase)*31 + uint64(id.Direction)*47)
-	}
+	seed := byte(id.ID + uint64(id.Session)*17 + uint64(id.Phase)*31 + uint64(id.Direction)*47)
+	offset := (52 + int(seed)) & 255
+	copy(p[52:], payloadPattern[offset:offset+PayloadSize-52])
 	return p
 }
 
@@ -48,10 +59,8 @@ func DecodePayload(token [16]byte, p []byte, sessions int) (Identity, error) {
 		return id, errPayload
 	}
 	expected := EncodePayload(token, id)
-	for i := range expected {
-		if p[i] != expected[i] {
-			return id, errPayload
-		}
+	if !bytes.Equal(p, expected[:]) {
+		return id, errPayload
 	}
 	return id, nil
 }

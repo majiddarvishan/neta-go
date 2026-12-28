@@ -254,7 +254,7 @@ func phase5AwaitEntry(t *testing.T, e *bindEntry, predicate func() bool) {
 	defer cancel()
 	for {
 		e.owner.mu.Lock()
-		changed := e.owner.changed
+		changed := e.owner.changeLocked()
 		e.owner.mu.Unlock()
 		e.mu.Lock()
 		ok := predicate()

@@ -38,7 +38,7 @@ func phase2AwaitRegistry(t *testing.T, r *bindRegistry, condition func() bool) {
 	defer cancel()
 	for {
 		r.mu.Lock()
-		done, changed := condition(), r.changed
+		done, changed := condition(), r.changeLocked()
 		r.mu.Unlock()
 		if done {
 			return

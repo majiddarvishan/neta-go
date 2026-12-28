@@ -28,6 +28,13 @@ func (r *bindRegistry) startBoundWorkersLocked() {
 		r.applicationWorkers++
 		go r.runBoundWorker()
 	}
+	r.wakeApplicationLocked()
+}
+
+func (r *bindRegistry) wakeApplicationLocked() {
+	if len(r.boundEvents) != 0 || r.messages != nil && len(r.messages.readyApp) != 0 {
+		signalWake(r.applicationWake)
+	}
 }
 
 func (r *bindRegistry) runBoundWorker() {
@@ -48,6 +55,7 @@ func (r *bindRegistry) runBoundWorker() {
 			r.boundEvents[0] = nil
 			r.boundEvents = r.boundEvents[1:]
 			r.applicationRunning++
+			r.wakeApplicationLocked()
 			r.mu.Unlock()
 			r.deliverBound(entry)
 			idleDeadline = time.Now().Add(r.applicationIdle)
@@ -58,6 +66,7 @@ func (r *bindRegistry) runBoundWorker() {
 			r.messages.readyApp[0] = nil
 			r.messages.readyApp = r.messages.readyApp[1:]
 			entry.messages.appReady = false
+			r.wakeApplicationLocked()
 			r.mu.Unlock()
 			r.runIncoming(entry)
 			idleDeadline = time.Now().Add(r.applicationIdle)
@@ -67,11 +76,11 @@ func (r *bindRegistry) runBoundWorker() {
 			r.mu.Unlock()
 			return
 		}
-		changed := r.changed
 		r.mu.Unlock()
 		timer.Reset(time.Until(idleDeadline))
 		select {
-		case <-changed:
+		case <-r.applicationWake:
+		case <-r.workerStop:
 		case <-timer.C:
 		}
 	}

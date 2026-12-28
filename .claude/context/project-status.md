@@ -40,14 +40,51 @@ than this file whenever they disagree.
   §106–107; Phase 6 row 601 has local mixed-version/behavioral evidence under §108.
   Completion/readiness records were saved in `93e8c1d0686696a28f1d89e68edf30d244d714bb`.
   Reports: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE{4,5,6}_2026-12-28.md`.
-  GF-602/603 remain OPEN / NOT_RUN; GF-604 has technical HOLD and awaits actual
-  R5 results plus the owner's publication decision. The owner authorized finishing
-  R5 load/recorder tooling and local tests under §110, explicitly deferring the
-  main campaign until the lab is ready. `internal/r5`, `cmd/r5`, and the streaming
-  Python reconciler are isolated tooling; no library runtime/API/wire change.
-  Guide: `design/R5-TOOLS.fa.md`; evidence/current capture status:
-  `.codex/archive/rev-2026-12/NETA_GO_R5_TOOLING_2026-12-28.md`.
-  No automatic commit/push, PR, release or tag change is authorized.
+  GF-602/603 remain OPEN for the complete D-078 matrix/durability; GF-604 has
+  technical HOLD and awaits R5 evidence plus the owner's publication decision.
+  Owner §112 now directs evaluation on THIS host and puts two-host 10 Gb/s into
+  R5-10G-BACKLOG, superseding §110's lab-only deferral. Local diagnosis/execution
+  must proceed without waiting for lab addresses. Full raw/sort storage does not
+  fit (about 1.119 TB raw + 691 GB scratch versus 253 GB / 132 GB free); explicitly
+  reduced-duration probes are not the complete 75-run or 720m-request campaign.
+  Hybrid timer/spin plus byte-identical payload optimization reduce measured
+  generator lag. Single-host mode uses common Linux CLOCK_MONOTONIC; matching
+  boot ID AND time namespace are required, not fake PTP or RTT/2. `internal/r5`,
+  `cmd/r5`, and the Python tools remain isolated; that tooling-only step did not
+  change runtime/API/wire. The later runtime correction has separate §114 authority.
+  Guide: `design/R5-TOOLS.fa.md`; latest report:
+  `.codex/archive/rev-2026-12/NETA_GO_R5_LOCAL_2026-12-28.md`.
+  Three real-file dry probes (120k/s, 5s) had exact injection P99
+  39476/60875/40637 ns, no drops. Fifteen TCP probes were recorded with verified
+  raw bytes: 5/6 reference timing gates passed, 0/9 candidate gates passed, and
+  8/9 candidate cases had recorded reject/Busy. Do not equate dry improvement
+  with TCP acceptance. make ci, focused race/shuffle x20 and 66 Python tests
+  passed on stable inputs; the opt-in pacing diagnostic intentionally skips in
+  ordinary correctness runs. Follow-up §113 diagnosis (no applied fix) measured
+  repeated pending scans and shared-owner notification/lock contention; P/M hit
+  64-MiB response credits at about 64 full default reservations per session, while
+  T/100 filled per-session inbound frame queues and returned Busy. Discard also
+  caused material allocation churn. Clock-only diagnostic changes did not cure
+  the failure. Full report and confidence limits:
+  `.codex/archive/rev-2026-12/NETA_GO_R5_TCP_DIAGNOSIS_2026-12-28.md`.
+  The later owner request "شروع اصلاح" supplied that separate decision in §114.
+  The narrow runtime timer/readiness fix is implemented: indexed deadline heap,
+  session/worker coalesced readiness with relay, lazy observers and definitive stop
+  distinct from graceful cancellation. Runtime/API regression, race/shuffle x20,
+  make ci, tooling/process smokes and cluster race passed on 254 stable inputs.
+  Fresh post-fix evidence is recorded: 15 fully reconciled short TCP probes plus
+  four sequential profile/CLI controls. T/100 improved from 92398 OK/407602 Busy
+  to 500000 OK/no Busy, exact injection P99 72019 ns. The source timer stack fell
+  from 14.99s/42.20% to 0.01s/0.056% of sampled CPU; scheduling is not free.
+  Only 3/9 candidate measurement timing gates passed; T/1 still had 70 timeouts,
+  64 Busy and 108432 direct rejects. Warmup failures and worse results are retained.
+  No performance acceptance or complete D-078 claim follows. Final ledger SHA:
+  `d074b2ce79f0aca7ba8ff553f31d9d378536af087c49414bf021d12567b72504`.
+  Requested summary updates to `.claude/CLAUDE.md` and `workflow-rules.md` were
+  denied by tool permissions and were not retried; `.codex` remains authoritative.
+  Current report: `.codex/archive/rev-2026-12/NETA_GO_R5_TCP_FIX_2026-12-28.md`.
+  New changes remain uncommitted/unpushed. No automatic commit/push, PR, release or
+  tag change is authorized.
 - Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.
   Phase 1 does not change production Go, API, wire or defaults.
 - Phase Q qualification remains separate; no performance acceptance, heavy R5 run,

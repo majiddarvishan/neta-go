@@ -1,6 +1,7 @@
 package r5
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -20,25 +21,42 @@ type Clock interface {
 	Wait(context.Context, int64) error
 }
 
-type RealClock struct{ origin time.Time }
+type RealClock struct {
+	origin time.Time
+	spin   time.Duration
+}
 
-func NewRealClock() *RealClock { return &RealClock{origin: time.Now()} }
+func NewRealClock() *RealClock { return NewRealClockWithSpin(100 * time.Microsecond) }
+
+// A zero spin window retains timer-only pacing for controlled comparisons.
+// High-rate pacing spends CPU on the final bounded window instead of relying
+// on microsecond OS timer wakeups; this cost belongs to the generator metrics.
+func NewRealClockWithSpin(spin time.Duration) *RealClock {
+	return &RealClock{origin: time.Now(), spin: spin}
+}
 func (c *RealClock) Now() Stamp {
 	n := time.Now()
 	return Stamp{n.Sub(c.origin).Nanoseconds(), n.UnixNano()}
 }
 func (c *RealClock) Wait(ctx context.Context, target int64) error {
-	wait := time.Duration(target - c.Now().MonoNS)
-	if wait <= 0 {
-		return ctx.Err()
-	}
-	timer := time.NewTimer(wait)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		wait := time.Duration(target - time.Since(c.origin).Nanoseconds())
+		if wait <= 0 {
+			return nil
+		}
+		if wait <= c.spin {
+			continue
+		}
+		timer := time.NewTimer(wait - c.spin)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
 	}
 }
 
@@ -197,15 +215,8 @@ func (g *Generator) offer(ctx context.Context, sender Sender, id Identity, syncC
 	doneAt := func(r Reply, entry Stamp) {
 		result := r.Result
 		if result == ResultOK {
-			if len(r.Payload) != len(payload) {
+			if !bytes.Equal(r.Payload, payload[:]) {
 				result = ResultWrong
-			} else {
-				for i := range payload {
-					if r.Payload[i] != payload[i] {
-						result = ResultWrong
-						break
-					}
-				}
 			}
 		}
 		duplicate := called.Swap(true)

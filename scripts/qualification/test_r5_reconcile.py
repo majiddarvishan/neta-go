@@ -117,6 +117,25 @@ class Fixture:
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
 
+    def same_host(self):
+        # Replace the fixture's process-local epochs with one common monotonic
+        # epoch, not UTC and not a fabricated external synchronization witness.
+        for host in (0, 1):
+            for i, event in enumerate(self.events[host]):
+                row = list(event)
+                row[FIELDS["mono"]] = row[FIELDS["wall"]] = event[FIELDS["wall"]] - WALL - (OFFSET if host else 0)
+                row[FIELDS["plan"]] -= 400 * NS if event[FIELDS["direction"]] == 1 else 0
+                self.events[host][i] = tuple(row)
+        self.write(shuffle=True)
+        for host in (0, 1):
+            manifest = self.get_manifest(host)
+            manifest.update(scope="single-host", clock={
+                "domain": "linux-clock-monotonic", "boot_id": "01234567-89ab-cdef-0123-456789abcdef",
+                "time_namespace": "time:[4026531834]", "shared_host_clock": True,
+                "timestamp_field": "WallNS", "utc_is_manifest_only": True})
+            self.set_manifest(host, manifest)
+        return self
+
     def run(self, **kwargs):
         return r5.reconcile(self.a, self.b, chunk_records=3, fan_in=2, **kwargs)
 
@@ -590,6 +609,155 @@ class ReconcileTests(unittest.TestCase):
         self.assertEqual(stream(result, 2, 1)["latency_ns"]["schedule_latency"]["p99_ns"], 7797)
         self.assertEqual(result["actual_R5_execution"], "NOT_ESTABLISHED")
         self.assertEqual(result["verdict"], "INCONCLUSIVE")
+
+    def test_same_host_common_epoch_forward_reverse_and_population_not_rtt_half(self):
+        f = self.fixture(rate_per_second=4, workload="bidirectional", sessions=2)
+        for direction in (0, 1):
+            for ident in (0, 1):
+                f.success(ident, direction=direction, latency=2222 + 5555 * direction, rtt=99_000)
+        # Request and reply API returns may both follow the callback.
+        f.mutate(0, lambda e: e[4] == 2, wall=WALL + 101 * NS)
+        f.mutate(1, lambda e: e[4] == 4, wall=WALL + 101 * NS + OFFSET)
+        f.same_host()
+        result = f.run(same_host_monotonic=True)
+        self.assertTrue(result["clock"]["verified"])
+        self.assertEqual(result["clock"]["domain"], "linux-clock-monotonic")
+        self.assertEqual(result["clock"]["residual_error_bound_ns"], 0)
+        self.assertIsNone(result["clock"]["timestamp_overhead_bound_ns"])
+        self.assertFalse(result["clock"]["before_and_after"])
+        self.assertEqual(result["result_scope"], "R5-LOCAL_SINGLE_HOST_DIAGNOSTIC")
+        for direction in (0, 1):
+            s = stream(result, direction=direction)
+            self.assertEqual(s["counts"]["unique_success"], 2)
+            self.assertEqual(s["latency_ns"]["one_way"]["count"], 2)
+            self.assertEqual(s["latency_ns"]["one_way"]["p99_ns"], 2222 + 5555 * direction)
+            self.assertEqual(s["latency_ns"]["schedule_latency"]["p99_ns"], 2242 + 5555 * direction)
+            self.assertTrue(s["windows"][0]["latency_ns"]["one_way"]["available"])
+            self.assertEqual([x["latency_ns"]["one_way"]["count"] for x in s["per_session"]], [1, 1])
+            self.assertFalse(s["metrics"]["environment_admitted"])
+            self.assertFalse(s["metrics"]["generator_120k_qualified"])
+            self.assertEqual(s["assessment"]["verdict"], "INCONCLUSIVE")
+        self.assertEqual(result["actual_R5_execution"], "NOT_ESTABLISHED")
+        self.assertEqual(result["performance_gate"], "DISABLED")
+        self.assertEqual(result["verdict"], "INCONCLUSIVE")
+
+    def test_same_host_requires_matching_valid_bounded_boot_ids(self):
+        f = self.fixture(rate_per_second=1)
+        f.success(0)
+        f.same_host()
+        original = f.get_manifest(1)
+        for boot in (None, "", "bad", "a" * 1000, "00000000-0000-0000-0000-000000000000",
+                     "11234567-89ab-cdef-0123-456789abcdef"):
+            with self.subTest(boot=boot):
+                m = copy.deepcopy(original)
+                if boot is None:
+                    del m["clock"]["boot_id"]
+                else:
+                    m["clock"]["boot_id"] = boot
+                f.set_manifest(1, m)
+                result = f.run(same_host_monotonic=True)
+                self.assertFalse(result["clock"]["verified"])
+                self.assertIsNone(stream(result)["latency_ns"]["one_way"]["p99_ns"])
+                self.assertEqual(result["verdict"], "INCONCLUSIVE")
+
+    def test_same_host_requires_matching_nonempty_time_namespaces(self):
+        f = self.fixture(rate_per_second=1)
+        f.success(0)
+        f.same_host()
+        original = f.get_manifest(0)
+        for namespace in (None, "", "time:[4026531835]", "invalid"):
+            with self.subTest(namespace=namespace):
+                m = copy.deepcopy(original)
+                m["clock"]["time_namespace"] = namespace
+                f.set_manifest(0, m)
+                result = f.run(same_host_monotonic=True)
+                self.assertFalse(result["clock"]["verified"])
+                self.assertEqual(result["verdict"], "INCONCLUSIVE")
+
+    def test_same_host_scope_and_clock_declaration_are_strict(self):
+        f = self.fixture(rate_per_second=1)
+        f.success(0)
+        f.same_host()
+        original = f.get_manifest(1)
+        for key, value in (("scope", "local"), ("scope", None), ("clock", None),
+                           ("domain", "unix-wall"), ("shared_host_clock", 1),
+                           ("timestamp_field", "MonoNS"), ("utc_is_manifest_only", False)):
+            with self.subTest(key=key, value=value):
+                m = copy.deepcopy(original)
+                (m if key in ("scope", "clock") else m["clock"])[key] = value
+                f.set_manifest(1, m)
+                result = f.run(same_host_monotonic=True)
+                self.assertFalse(result["clock"]["verified"])
+                self.assertFalse(stream(result)["latency_ns"]["one_way"]["available"])
+                self.assertEqual(result["verdict"], "INCONCLUSIVE")
+
+    def test_same_host_external_csv_conflict_is_inconclusive(self):
+        f = self.fixture(rate_per_second=1)
+        f.success(0)
+        f.same_host()
+        result = f.run(same_host_monotonic=True, clock=f.clock())
+        self.assertFalse(result["clock"]["verified"])
+        self.assertIn("SAME_HOST_EXTERNAL_CLOCK_CONFLICT", {x["code"] for x in result["clock"]["issues"]})
+        self.assertIsNone(stream(result)["metrics"]["one_way_p99_ns"])
+        self.assertEqual(result["verdict"], "INCONCLUSIVE")
+
+    def test_same_host_without_explicit_flag_has_no_one_way(self):
+        f = self.fixture(rate_per_second=1)
+        f.success(0)
+        f.same_host()
+        result = f.run()
+        self.assertFalse(result["clock"]["verified"])
+        self.assertFalse(stream(result)["latency_ns"]["one_way"]["available"])
+        self.assertIsNone(stream(result)["metrics"]["one_way_p99_ns"])
+
+    def test_same_host_positive_ranges_shared_stamps_and_monotonic_chain(self):
+        for kind, wall in ((3, WALL), (3, WALL + 100 * NS - 1), (4, WALL + 100 * NS + 10)):
+            with self.subTest(kind=kind, wall=wall), tempfile.TemporaryDirectory(prefix="neta-r5-local-chain-") as temporary:
+                f = Fixture(temporary, rate_per_second=1)
+                f.success(0)
+                f.mutate(1, lambda e: e[4] == kind, wall=wall + OFFSET)
+                f.same_host()
+                result = f.run(same_host_monotonic=True)
+                self.assertFalse(result["clock"]["verified"])
+                self.assertIsNone(stream(result)["latency_ns"]["one_way"]["p99_ns"])
+        f = self.fixture(rate_per_second=1)
+        f.success(0)
+        f.same_host()
+        # A claimed shared epoch with process-local MonoNS must not be used.
+        raw = bytearray((f.a / "events.bin").read_bytes())
+        row = list(r5.EVENT.unpack(raw[r5.HEADER.size:r5.HEADER.size + r5.EVENT.size]))
+        row[FIELDS["mono"]] += 1
+        raw[r5.HEADER.size:r5.HEADER.size + r5.EVENT.size] = r5.EVENT.pack(*row)
+        (f.a / "events.bin").write_bytes(raw)
+        m = f.get_manifest(0)
+        m["files"] = f.manifest(0)["files"]
+        f.set_manifest(0, m)
+        self.assertFalse(f.run(same_host_monotonic=True)["clock"]["verified"])
+
+    def test_same_host_cli_and_recorded_health_rejection_remain_scoped(self):
+        f = self.fixture(rate_per_second=1)
+        f.success(0)
+        f.same_host()
+        artifacts = r5.ROOT / "artifacts"
+        artifacts.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="r5-local-cli-test-", dir=artifacts) as temporary:
+            output = Path(temporary) / "result.json"
+            command = [sys.executable, "-I", "-B", str(Path(r5.__file__)), "--a", str(f.a), "--b", str(f.b),
+                       "--same-host-monotonic", "--output", str(output)]
+            completed = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            result = json.loads(output.read_text())
+            self.assertTrue(result["clock"]["verified"])
+            self.assertEqual(result["verdict"], "INCONCLUSIVE")
+            command[command.index("--output") + 1] = str(Path(temporary) / "conflict.json")
+            completed = subprocess.run(command + ["--clock", str(f.clock())], capture_output=True, text=True, timeout=30)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertFalse(json.loads((Path(temporary) / "conflict.json").read_text())["clock"]["verified"])
+        with tempfile.TemporaryDirectory(prefix="neta-r5-local-health-") as temporary:
+            rejected = Fixture(temporary, rate_per_second=1)
+            rejected.rejected(0)
+            rejected.same_host()
+            self.assertEqual(rejected.run(same_host_monotonic=True)["verdict"], "REJECT_HEALTH")
 
     def test_invalid_clock_fields_bounds_gaps_and_bracketing(self):
         f = self.fixture(rate_per_second=1)

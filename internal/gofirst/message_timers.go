@@ -6,11 +6,36 @@ import (
 	"github.com/majiddarvishan/neta-go/internal/wire"
 )
 
+func (e *bindEntry) nextTimerDeadlineLocked() time.Time {
+	m, r := e.messages, e.owner
+	var wake time.Time
+	if len(m.deadlines) != 0 {
+		wake = m.deadlines[0].deadline
+	}
+	if !m.probeDeadline.IsZero() && (wake.IsZero() || m.probeDeadline.Before(wake)) {
+		wake = m.probeDeadline
+	}
+	idle := *r.messages.settings.session.EnquireIdle
+	if !m.draining && idle > 0 && m.probeSequence == 0 {
+		deadline := m.lastActivity.Add(idle)
+		if wake.IsZero() || deadline.Before(wake) {
+			wake = deadline
+		}
+	}
+	return wake
+}
+
 func (e *bindEntry) runMessageTimers() {
 	defer func() { e.owner.mu.Lock(); e.owner.timers--; e.owner.signalLocked(); e.owner.mu.Unlock() }()
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
 		e.mu.Lock()
 		r := e.owner
 		r.mu.Lock()
@@ -21,12 +46,11 @@ func (e *bindEntry) runMessageTimers() {
 		}
 		m := e.messages
 		now := time.Now()
-		for _, p := range m.pending {
-			if !now.Before(p.deadline) {
-				m.used.RequestTimeouts++
-				r.messages.used.RequestTimeouts++
-				e.completeLocked(p, Response{}, ErrRequestTimeout)
-			}
+		for len(m.deadlines) != 0 && !now.Before(m.deadlines[0].deadline) {
+			p := m.deadlines[0]
+			m.used.RequestTimeouts++
+			r.messages.used.RequestTimeouts++
+			e.completeLocked(p, Response{}, ErrRequestTimeout)
 		}
 		if !m.probeDeadline.IsZero() && !now.Before(m.probeDeadline) {
 			r.mu.Unlock()
@@ -45,25 +69,19 @@ func (e *bindEntry) runMessageTimers() {
 				return
 			}
 		}
-		wake := now.Add(24 * time.Hour)
-		for _, p := range m.pending {
-			if p.deadline.Before(wake) {
-				wake = p.deadline
-			}
-		}
-		if !m.probeDeadline.IsZero() && m.probeDeadline.Before(wake) {
-			wake = m.probeDeadline
-		}
-		if !m.draining && idle > 0 && m.probeSequence == 0 && m.lastActivity.Add(idle).Before(wake) {
-			wake = m.lastActivity.Add(idle)
-		}
-		changed := r.changed
+		wake := e.nextTimerDeadlineLocked()
+		m.timerDeadline = wake
 		r.mu.Unlock()
 		e.mu.Unlock()
-		timer.Reset(time.Until(wake))
+		var timeout <-chan time.Time
+		if !wake.IsZero() {
+			timer.Reset(time.Until(wake))
+			timeout = timer.C
+		}
 		select {
-		case <-changed:
-		case <-timer.C:
+		case <-m.timerWake:
+		case <-e.done:
+		case <-timeout:
 		}
 	}
 }

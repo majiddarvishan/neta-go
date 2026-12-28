@@ -83,7 +83,7 @@ def main():
         record["reference_source"] = {"sha": REFERENCE, "files": reference_files}
         run("tool-tests", ["go", "test", "-json", "-count=1", "-timeout=90s", "./internal/r5", "./cmd/r5"])
         run("tool-race-shuffle", ["go", "test", "-json", "-race", "-shuffle=20261228", "-count=20", "-timeout=120s", "./internal/r5", "./cmd/r5"])
-        for name in ("test_r5_plan.py", "test_r5_assess.py", "test_r5_reconcile.py"):
+        for name in ("test_r5_plan.py", "test_r5_assess.py", "test_r5_reconcile.py", "test_r5_single_host.py"):
             run(name[:-3], [sys.executable, "-I", "-B", "scripts/qualification/" + name])
         run("make-ci", ["make", "ci"], timeout=600)
         binary = output / "r5"

@@ -75,6 +75,13 @@ func (r *bindRegistry) startCompletionLocked() {
 		o.completionWorkers++
 		go r.runCompletionWorker()
 	}
+	r.wakeCompletionLocked()
+}
+
+func (r *bindRegistry) wakeCompletionLocked() {
+	if len(r.messages.readyCompletion) != 0 {
+		signalWake(r.completionWake)
+	}
 }
 
 func (r *bindRegistry) runCompletionWorker() {
@@ -96,6 +103,7 @@ func (r *bindRegistry) runCompletionWorker() {
 			r.messages.readyCompletion[0] = nil
 			r.messages.readyCompletion = r.messages.readyCompletion[1:]
 			entry.messages.completionReady = false
+			r.wakeCompletionLocked()
 			r.mu.Unlock()
 			r.runCompletion(entry)
 			deadline = time.Now().Add(idle)
@@ -105,11 +113,11 @@ func (r *bindRegistry) runCompletionWorker() {
 			r.mu.Unlock()
 			return
 		}
-		changed := r.changed
 		r.mu.Unlock()
 		timer.Reset(time.Until(deadline))
 		select {
-		case <-changed:
+		case <-r.completionWake:
+		case <-r.workerStop:
 		case <-timer.C:
 		}
 	}

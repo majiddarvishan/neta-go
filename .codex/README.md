@@ -19,6 +19,12 @@
 
 ## بررسی‌ها و مستندات
 
+- [اصلاح timer/deadline و readiness، شواهد صحت و سنجش TCP پس از اصلاح — 2026-12-28](archive/rev-2026-12/NETA_GO_R5_TCP_FIX_2026-12-28.md) · §114؛ بدون تغییر API/wire/default/ظرفیت‌ها یا ادعای تکمیل R5.
+
+- [علت‌یابی TCP نامزد: timer/pending scan، اعلان مشترک، قفل و admission/Busy — 2026-12-28](archive/rev-2026-12/NETA_GO_R5_TCP_DIAGNOSIS_2026-12-28.md) · §113؛ تشخیص با پروفایل، بدون اعمال fix runtime.
+
+- [R5-LOCAL، علت‌یابی/اصلاح مولد، ثبت واقعی و ارزیابی میزبان فعلی — 2026-12-28](archive/rev-2026-12/NETA_GO_R5_LOCAL_2026-12-28.md) · دستور §112: اجرای۱۰Gb/s در backlog؛ ظرفیت اجرای کامل جدا کنترل می‌شود.
+
 - [R5، مولد/ثبت خام، تطبیق streaming و شواهد محلی ابزار — 2026-12-28](archive/rev-2026-12/NETA_GO_R5_TOOLING_2026-12-28.md) · [راهنمای اجرا/قالب](../design/R5-TOOLS.fa.md)
 
 - [Go-first، فاز۶: پذیرش محلی۶۰۱، مهاجرت/بازگشت و مانع آزمایشگاه R5 — 2026-12-28](archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE6_2026-12-28.md)
