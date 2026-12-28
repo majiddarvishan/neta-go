@@ -65,10 +65,15 @@ func bindServer(e *bindEntry, cfg serverBindConfig) (conn connection, err error)
 		return connection{}, err
 	}
 	deadline, _ := e.ctx.Deadline()
-	if err = socket.SetDeadline(deadline); err != nil {
+	if err = e.internalIO("bind.deadline", func() error { return socket.SetDeadline(deadline) }); err != nil {
 		return connection{}, err
 	}
-	frame, err := readBind(socket, wire.CommandBindRequest)
+	var frame wire.Frame
+	err = e.internalIO("bind.read", func() error {
+		var readErr error
+		frame, readErr = readBind(socket, wire.CommandBindRequest)
+		return readErr
+	})
 	if err != nil {
 		return connection{}, err
 	}
@@ -99,7 +104,7 @@ func bindServer(e *bindEntry, cfg serverBindConfig) (conn connection, err error)
 		if err = cfg.validateBind(e.ctx, peer); err != nil {
 			response, encodeErr := encode(frame.Header.Sequence, wire.StatusFailed, wire.Bind{Type: bind.Type})
 			if encodeErr == nil {
-				_ = writeBind(socket, response)
+				_ = e.internalIO("bind.write", func() error { return writeBind(socket, response) })
 			}
 			return connection{}, fmt.Errorf("%w: %w", errBindRejected, err)
 		}
@@ -107,7 +112,7 @@ func bindServer(e *bindEntry, cfg serverBindConfig) (conn connection, err error)
 	if err = e.reserve(peer, cfg.busyPeers[peer.SystemID]); err != nil {
 		response, encodeErr := encode(frame.Header.Sequence, wire.StatusFailed, wire.Bind{Type: bind.Type})
 		if encodeErr == nil {
-			_ = writeBind(socket, response)
+			_ = e.internalIO("bind.write", func() error { return writeBind(socket, response) })
 		}
 		return connection{}, err
 	}
@@ -115,10 +120,10 @@ func bindServer(e *bindEntry, cfg serverBindConfig) (conn connection, err error)
 	if err != nil {
 		return connection{}, err
 	}
-	if err = writeBind(socket, response); err != nil {
+	if err = e.internalIO("bind.write", func() error { return writeBind(socket, response) }); err != nil {
 		return connection{}, err
 	}
-	if err = socket.SetDeadline(time.Time{}); err != nil {
+	if err = e.internalIO("bind.deadline", func() error { return socket.SetDeadline(time.Time{}) }); err != nil {
 		return connection{}, err
 	}
 	return e.publish()
@@ -136,7 +141,7 @@ func bindClient(e *bindEntry, cfg clientBindConfig) (conn connection, err error)
 		return connection{}, err
 	}
 	deadline, _ := e.ctx.Deadline()
-	if err = socket.SetDeadline(deadline); err != nil {
+	if err = e.internalIO("bind.deadline", func() error { return socket.SetDeadline(deadline) }); err != nil {
 		return connection{}, err
 	}
 	encode, decode := wire.EncodeBindRequestV2, wire.DecodeBindResponseV2
@@ -147,10 +152,15 @@ func bindClient(e *bindEntry, cfg clientBindConfig) (conn connection, err error)
 	if err != nil {
 		return connection{}, err
 	}
-	if err = writeBind(socket, request); err != nil {
+	if err = e.internalIO("bind.write", func() error { return writeBind(socket, request) }); err != nil {
 		return connection{}, err
 	}
-	response, err := readBind(socket, wire.CommandBindResponse)
+	var response wire.Frame
+	err = e.internalIO("bind.read", func() error {
+		var readErr error
+		response, readErr = readBind(socket, wire.CommandBindResponse)
+		return readErr
+	})
 	if err != nil {
 		return connection{}, err
 	}
@@ -167,7 +177,7 @@ func bindClient(e *bindEntry, cfg clientBindConfig) (conn connection, err error)
 	if err = e.reserve(bindInfo{SystemID: bind.SystemID, Version: cfg.version, BindType: bind.Type}, cfg.busyAgreed); err != nil {
 		return connection{}, err
 	}
-	if err = socket.SetDeadline(time.Time{}); err != nil {
+	if err = e.internalIO("bind.deadline", func() error { return socket.SetDeadline(time.Time{}) }); err != nil {
 		return connection{}, err
 	}
 	return e.publish()
@@ -215,6 +225,7 @@ func (c *connector) connectMode(ctx context.Context, automatic bool) (connection
 		return connection{}, errStopped
 	}
 	c.owner.dials++
+	c.owner.signalLocked()
 	c.owner.mu.Unlock()
 	defer func() {
 		c.owner.mu.Lock()
@@ -268,6 +279,7 @@ func runAccept(r *bindRegistry, listener net.Listener, cfg serverBindConfig, bou
 		return errStopped
 	}
 	r.acceptors++
+	r.signalLocked()
 	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()

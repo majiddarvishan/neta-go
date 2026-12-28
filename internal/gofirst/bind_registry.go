@@ -86,7 +86,11 @@ type bindRegistry struct {
 	messages         *messageOwner
 	beforeAdmission  func()
 	internalTestHook func(string)
-	internalEvents   []InternalError
+	callbackTestHook func(string)
+	reconnectTiming  *reconnectTiming
+	internalEvents   []*internalReport
+	internalWaiting  []*internalReport
+	internalSources  int
 	internalReports  int
 	internalTurn     bool
 	active           int
@@ -123,12 +127,18 @@ type bindEntry struct {
 	closed        bool
 	internalCause error
 	producerDone  bool
-	boundPending  bool
-	monitoring    bool
-	messages      *messageSession
-	busyAgreed    bool
-	handle        *connectionHandle
-	done          chan struct{}
+	// Reporting source credits below are protected by owner.mu. They outlive
+	// network detachment until every local operation and report has finished.
+	internalCredit  bool
+	internalClosed  bool
+	internalActive  int
+	internalPending int
+	boundPending    bool
+	monitoring      bool
+	messages        *messageSession
+	busyAgreed      bool
+	handle          *connectionHandle
+	done            chan struct{}
 }
 
 type closeEvent struct {
@@ -179,6 +189,8 @@ func (r *bindRegistry) begin(ctx context.Context, conn net.Conn, timeout time.Du
 		err = bindingCtx.Err()
 	case r.preBind >= r.limits.maxPreBind:
 		err = errCapacity
+	case r.messages != nil && r.messages.handlers.OnInternalError != nil && r.internalSources-r.limits.maxBound >= r.limits.maxPreBind:
+		err = errCapacity
 	}
 	if err != nil {
 		r.mu.Unlock()
@@ -195,6 +207,10 @@ func (r *bindRegistry) begin(ctx context.Context, conn net.Conn, timeout time.Du
 	}
 	info.ID = connectionID(id)
 	e := &bindEntry{owner: r, id: info.ID, conn: conn, ctx: bindingCtx, cancel: cancel, info: info, done: make(chan struct{})}
+	if r.messages != nil && r.messages.handlers.OnInternalError != nil {
+		e.internalCredit = true
+		r.internalSources++
+	}
 	r.entries[e.id] = e
 	r.preBind++
 	r.signalLocked()
@@ -304,12 +320,13 @@ func (e *bindEntry) releaseProducer() {
 	if e.producerDone {
 		return
 	}
-	e.producerDone = true
 	e.owner.mu.Lock()
+	e.producerDone = true
 	// Keep the admission slot until both handoff and OnBound actually finish.
 	if !e.boundPending {
 		e.owner.preBind--
 	}
+	e.releaseInternalSourceLocked()
 	e.owner.signalLocked()
 	e.owner.mu.Unlock()
 }
@@ -369,12 +386,15 @@ func (e *bindEntry) finishLocked(cause error) {
 	e.mu.Unlock()
 	e.cancel()
 	_ = conn.Close()
+	r.callbackCheckpoint("close.publish")
 	r.mu.Lock()
 	if event != nil {
 		r.closeEvents = append(r.closeEvents, event)
 		r.startCloseWorkersLocked()
 	}
 	r.closing--
+	e.internalClosed = true
+	e.releaseInternalSourceLocked()
 	close(e.done)
 	r.signalLocked()
 	r.mu.Unlock()
@@ -440,7 +460,7 @@ func (r *bindRegistry) takeClose(ctx context.Context) (*closeEvent, error) {
 func (r *bindRegistry) waitQuiescent(ctx context.Context) error {
 	for {
 		r.mu.Lock()
-		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closeUsed == 0 && r.internalReports == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0 && (r.messages == nil || r.messages.completionWorkers == 0 && r.messages.used.AsyncSlots == 0 && r.messages.used.ResponseBytes == 0 && r.messages.used.ApplicationBytes == 0)
+		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closeUsed == 0 && r.internalReports == 0 && r.internalSources == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0 && (r.messages == nil || r.messages.completionWorkers == 0 && r.messages.used.AsyncSlots == 0 && r.messages.used.ResponseBytes == 0 && r.messages.used.ApplicationBytes == 0)
 		changed := r.changed
 		r.mu.Unlock()
 		if done {

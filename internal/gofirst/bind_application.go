@@ -91,5 +91,6 @@ func (r *bindRegistry) deliverBound(entry *bindEntry) {
 		r.mu.Unlock()
 		entry.mu.Unlock()
 	}()
+	r.callbackCheckpoint("bound.begin")
 	r.boundHandler(connection{entry.handle})
 }

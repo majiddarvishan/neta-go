@@ -13,11 +13,14 @@ install this branch's API. There is no legacy-API compatibility shim.
 
 Implementation and local acceptance work follow the
 [approved six-phase plan](design/IMPLEMENTATION-PLAN.fa.md) and
-[canonical task tracker](.codex/TASKS.md). Phase 2 addresses connection ownership
-and identity; passing it does **not** qualify all message, recovery, panic handling
-or shutdown contracts in later phases. In particular, `OnInternalError` is a
-reserved API field: internal panic containment/report delivery is not implemented
-or qualified yet. Do not treat this branch as a release candidate.
+[canonical task tracker](.codex/TASKS.md). `OnInternalError` reports contained
+internal incidents from safe Bind, Reader, Writer, Reply and Accept boundaries.
+Reporting uses bounded source credits independent of OnClose; network Stop does
+not wait for report callbacks. Application callbacks remain outside recovery.
+Lifecycle/reconnect behavior through Phase 5 has passed local acceptance.
+Phase 601 has local mixed-version/behavioral evidence. R5 two-host load,
+durability and the publication decision remain open. Do not treat this branch as
+a release candidate.
 
 No throughput, latency or retained-memory SLA is claimed. Heavy R5 evaluation and
 live C++ interoperability have not been performed for this redesign; the
@@ -99,7 +102,9 @@ a successful Bind or matching version. Application Reply cannot emit StatusBusy.
 [Runnable example guide](examples/README.md) ·
 [Approved API contract](design/PUBLIC-API.fa.md) ·
 [Architecture](design/ARCHITECTURE.fa.md) ·
-[Implementation status](.codex/TASKS.md)
+[Implementation status](.codex/TASKS.md) ·
+[Migration and rollback](design/MIGRATION-AND-ROLLBACK.fa.md) ·
+[R5 lab requirements](design/R5-LAB-RUNBOOK.fa.md)
 
 ```bash
 go run ./examples/server -listen 127.0.0.1:2775

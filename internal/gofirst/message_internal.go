@@ -14,6 +14,21 @@ type internalIncident struct {
 	cause              error
 	stack              []byte
 	registered, report bool
+	scope              ErrorScope
+}
+
+// internalFault marks an internal invariant failure whose connection locality
+// cannot be certified. Raise it only at a recoverable boundary after releasing
+// locks; it never promises repair of arbitrary corrupted runtime memory.
+type internalFault struct{ cause error }
+
+func (f internalFault) Error() string { return f.cause.Error() }
+func (f internalFault) Unwrap() error { return f.cause }
+
+func (r *bindRegistry) callbackCheckpoint(point string) {
+	if r.callbackTestHook != nil {
+		r.callbackTestHook(point)
+	}
 }
 
 func captureInternal(work func() error) (err error, incident *internalIncident) {
@@ -26,6 +41,9 @@ func captureInternal(work func() error) (err error, incident *internalIncident) 
 				cause = fmt.Errorf("%w: %v", ErrInternal, value)
 			}
 			incident = &internalIncident{cause: cause, stack: debug.Stack()}
+			if _, shared := value.(internalFault); shared {
+				incident.scope = ScopeOwner
+			}
 			err = cause
 		}
 	}()
@@ -41,7 +59,23 @@ func (r *bindRegistry) internalCheckpoint(point string) {
 	}
 }
 
-func (r *bindRegistry) registerInternalLocked(incident *internalIncident) {
+// internalReport retains the producing generation's admission credit. The
+// bounded waiting sources replace blocked transport goroutines; Lifecycle moves
+// their reports into the CloseSlots-sized queue as it takes work. No goroutine
+// is created for a report and network Stop never joins report delivery.
+type internalReport struct {
+	event  InternalError
+	source *bindEntry
+}
+
+func (e *bindEntry) releaseInternalSourceLocked() {
+	if e.internalCredit && e.internalClosed && e.producerDone && e.internalActive == 0 && e.internalPending == 0 {
+		e.internalCredit = false
+		e.owner.internalSources--
+	}
+}
+
+func (r *bindRegistry) registerInternalLocked(e *bindEntry, incident *internalIncident) {
 	if incident.registered {
 		return
 	}
@@ -49,23 +83,45 @@ func (r *bindRegistry) registerInternalLocked(incident *internalIncident) {
 	incident.report = r.messages != nil && r.messages.handlers.OnInternalError != nil
 	if incident.report {
 		r.internalReports++
+		if e != nil {
+			e.internalPending++
+		}
 		r.signalLocked()
 	}
 }
 
-// containInternal runs outside entry/owner locks. The producer retains its own
-// slot until this returns, including when a full report queue applies pressure.
-// Register reporting responsibility before closing network producers so that
-// WaitCallbacks cannot observe a gap between stopping and report publication.
+func (r *bindRegistry) fillInternalLocked() {
+	for len(r.internalEvents) < r.limits.closeSlots && len(r.internalWaiting) != 0 {
+		event := r.internalWaiting[0]
+		r.internalWaiting[0] = nil
+		r.internalWaiting = r.internalWaiting[1:]
+		r.internalEvents = append(r.internalEvents, event)
+	}
+}
+
+// Register before detaching the network. A source cannot be reused until its
+// reports and in-flight safe operations finish, even across repeated generations.
+// The only entry lanes are Bind, Reader, Writer and serialized Reply;
+// after the first incident no new safe operation on that entry can start.
 func (r *bindRegistry) containInternal(e *bindEntry, scope ErrorScope, incident *internalIncident) {
+	if incident.scope == ScopeOwner {
+		scope = ScopeOwner
+	}
 	report := InternalError{Cause: incident.cause, Stack: incident.stack, Scope: scope}
 	if e != nil {
 		id := ConnectionID(e.id)
 		report.ConnectionID = &id
+		e.mu.Lock()
 	}
 	r.mu.Lock()
-	r.registerInternalLocked(incident)
+	r.registerInternalLocked(e, incident)
+	if e != nil && e.internalCause == nil {
+		e.internalCause = incident.cause
+	}
 	r.mu.Unlock()
+	if e != nil {
+		e.mu.Unlock()
+	}
 	if scope == ScopeConnection && e != nil {
 		e.finish(incident.cause)
 	} else {
@@ -74,30 +130,54 @@ func (r *bindRegistry) containInternal(e *bindEntry, scope ErrorScope, incident 
 	if !incident.report {
 		return
 	}
-	for {
-		r.mu.Lock()
-		if len(r.internalEvents) < r.limits.closeSlots {
-			r.internalEvents = append(r.internalEvents, report)
-			r.startCloseWorkersLocked()
-			r.signalLocked()
-			r.mu.Unlock()
-			return
-		}
-		changed := r.changed
-		r.mu.Unlock()
-		<-changed
-	}
+	r.mu.Lock()
+	r.internalWaiting = append(r.internalWaiting, &internalReport{event: report, source: e})
+	r.fillInternalLocked()
+	r.startCloseWorkersLocked()
+	r.signalLocked()
+	r.mu.Unlock()
 }
 
 // internalIO is restricted to frame-local transport work outside all runtime
 // locks. It cannot cover application handlers or partially committed accounting.
 func (e *bindEntry) internalIO(point string, work func() error) error {
+	e.mu.Lock()
+	r := e.owner
+	r.mu.Lock()
+	err := e.internalCause
+	if err == nil && r.stopped {
+		err = r.terminalCause
+		if err == nil {
+			err = ErrClosed
+		}
+	}
+	if err == nil && e.closed {
+		err = ErrClosed
+		if e.messages != nil && e.messages.used.LastCloseCause != nil {
+			err = e.messages.used.LastCloseCause
+		}
+	}
+	if err != nil {
+		r.mu.Unlock()
+		e.mu.Unlock()
+		return err
+	}
+	e.internalActive++
+	r.mu.Unlock()
+	e.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		e.internalActive--
+		e.releaseInternalSourceLocked()
+		r.signalLocked()
+		r.mu.Unlock()
+	}()
 	err, incident := captureInternal(func() error {
-		e.owner.internalCheckpoint(point)
+		r.internalCheckpoint(point)
 		return work()
 	})
 	if incident != nil {
-		e.owner.containInternal(e, ScopeConnection, incident)
+		r.containInternal(e, ScopeConnection, incident)
 	}
 	return err
 }
@@ -121,14 +201,19 @@ func (e *bindEntry) discardInternal(socket net.Conn, n int64) error {
 	return e.internalIO("reader.discard", func() error { return discardMessage(socket, n) })
 }
 
-func (r *bindRegistry) deliverInternal(event InternalError) {
+func (r *bindRegistry) deliverInternal(report *internalReport) {
 	defer func() {
 		r.mu.Lock()
 		r.internalReports--
+		if report.source != nil {
+			report.source.internalPending--
+			report.source.releaseInternalSourceLocked()
+		}
 		r.lifecycleRunning--
 		r.signalLocked()
 		r.mu.Unlock()
 	}()
 	// This is user code, deliberately outside every internal recovery boundary.
-	r.messages.handlers.OnInternalError(event)
+	r.callbackCheckpoint("report.begin")
+	r.messages.handlers.OnInternalError(report.event)
 }

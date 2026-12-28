@@ -1,0 +1,28 @@
+package migration_test
+
+import (
+ "context"
+ "testing"
+
+ neta "github.com/majiddarvishan/neta-go"
+)
+
+func TestMigrationConsumer(t *testing.T) {
+ client,err:=neta.NewClient(neta.ClientConfig{Address:"127.0.0.1:2775",SystemID:"migration",BindType:neta.BindUniDirectional})
+ if err!=nil{t.Fatal(err)}
+ if err:=client.Stop(context.Background());err!=nil{t.Fatal(err)}
+ server,err:=neta.NewServer(neta.ServerConfig{ListenAddress:"127.0.0.1:0",Handlers:neta.Handlers{OnRequest:func(neta.IncomingRequest){}}})
+ if err!=nil{t.Fatal(err)}
+ if err:=server.Stop(context.Background());err!=nil{t.Fatal(err)}
+}
+
+func candidateCalls(client *neta.Client,server *neta.Server,request neta.IncomingRequest,ctx context.Context){
+ _ = client.RequestAsync(ctx,[]byte("request"),func(neta.Response,error){},neta.WithMaxResponseBytes(1024))
+ _ = client.SendOneWay([]byte("event"))
+ _,_ = client.Request(ctx,[]byte("sync"),neta.WithMaxResponseBytes(1024))
+ _,_ = client.Connection()
+ _ = request.Reply([]byte("reply"),neta.StatusOK)
+ _ = server.SendResponse(request.ResponseToken(),[]byte("later"),neta.StatusOK)
+ _ = server.RequestAsync(ctx,"migration",[]byte("push"),func(neta.Response,error){})
+ _ = client.WaitCallbacks(ctx)
+}

@@ -256,7 +256,7 @@ func respond(owner *bindRegistry, token ResponseToken, payload []byte, status St
 		// Unlock before containment/reporting; no credits or queues have changed.
 		// The outer defer is registered before the unlock defers below.
 		e.internalCause = incident.cause
-		r.registerInternalLocked(incident)
+		r.registerInternalLocked(e, incident)
 		replyIncident = incident
 		return err
 	}

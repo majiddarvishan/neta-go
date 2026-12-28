@@ -51,6 +51,7 @@ func (r *bindRegistry) runIncoming(entry *bindEntry) {
 		entry.mu.Unlock()
 	}()
 	token := work.token
+	r.callbackCheckpoint("application.begin")
 	r.messages.handlers.OnRequest(IncomingRequest{
 		Conn: Connection{token.conn}, Sequence: work.sequence, Payload: work.payload,
 		Reply: func(payload []byte, status Status) error { return respond(nil, token, payload, status) }, token: token,
@@ -132,5 +133,6 @@ func (r *bindRegistry) runCompletion(entry *bindEntry) {
 	r.mu.Unlock()
 	entry.mu.Unlock()
 	defer entry.finishConsumer(p)
+	r.callbackCheckpoint("completion.begin")
 	p.done(p.value.response, p.value.err)
 }

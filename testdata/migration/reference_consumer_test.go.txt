@@ -1,0 +1,29 @@
+package migration_test
+
+import (
+ "context"
+ "testing"
+
+ neta "github.com/majiddarvishan/neta-go"
+)
+
+func TestMigrationConsumer(t *testing.T) {
+ client,err:=neta.NewClient(neta.WithClientAddress("127.0.0.1:2775"),neta.WithClientSystemID("migration"),neta.WithClientBindType(neta.BindTypeUniDirectional))
+ if err!=nil{t.Fatal(err)}
+ if err:=client.Stop(context.Background());err!=nil{t.Fatal(err)}
+ server,err:=neta.NewServer(neta.WithServerListenAddress("127.0.0.1:0"),neta.WithServerOnRequestHandler(func(string,neta.Request){}))
+ if err!=nil{t.Fatal(err)}
+ if err:=server.Stop(context.Background());err!=nil{t.Fatal(err)}
+}
+
+// Type-check actual released call shapes without submitting work in this
+// constructor-only consumer. The TCP matrix is a separate runtime test.
+func referenceCalls(client *neta.Client,server *neta.Server,request neta.Request,ctx context.Context){
+ _,_ = client.SendRequest([]byte("request"),func(neta.Response,error){})
+ _,_ = client.SendNoWait([]byte("event"))
+ _,_ = client.Request(ctx,[]byte("sync"))
+ _,_ = client.CurrentSession()
+ _ = server.SendResponse(request,[]byte("reply"),neta.StatusOK)
+ _,_ = server.SendRequest("migration",[]byte("push"),func(neta.Response,error){})
+ _ = client.WaitCallbacks(ctx)
+}

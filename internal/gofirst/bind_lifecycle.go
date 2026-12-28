@@ -33,8 +33,9 @@ func (r *bindRegistry) runCloseWorker() {
 		r.mu.Lock()
 		if len(r.internalEvents) != 0 && (r.internalTurn || len(r.closeEvents) == 0) {
 			event := r.internalEvents[0]
-			r.internalEvents[0] = InternalError{}
+			r.internalEvents[0] = nil
 			r.internalEvents = r.internalEvents[1:]
+			r.fillInternalLocked()
 			r.internalTurn = false
 			r.lifecycleRunning++
 			r.signalLocked()
@@ -76,5 +77,6 @@ func (r *bindRegistry) deliverClose(event *closeEvent) {
 		r.signalLocked()
 		r.mu.Unlock()
 	}()
+	r.callbackCheckpoint("close.begin")
 	r.closeHandler(event.info, event.cause)
 }
