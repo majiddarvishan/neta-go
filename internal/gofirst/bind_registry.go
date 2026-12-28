@@ -63,32 +63,37 @@ func (c connection) close() {
 }
 
 type bindRegistry struct {
-	mu              sync.Mutex
-	limits          bindLimits
-	ctx             context.Context
-	cancel          context.CancelFunc
-	stopped         bool
-	entries         map[connectionID]*bindEntry
-	systems         map[string]*bindEntry
-	preBind         int
-	closing         int
-	dials           int
-	acceptors       int
-	setups          int
-	readers         int
-	writers         int
-	reconnects      int
-	timers          int
-	stopping        bool
-	stopDone        chan struct{}
-	stopErr         error
-	messages        *messageOwner
-	beforeAdmission func()
-	active          int
-	closeUsed       int
-	closeEvents     []*closeEvent
-	changed         chan struct{}
-	wantClose       bool
+	mu               sync.Mutex
+	limits           bindLimits
+	ctx              context.Context
+	cancel           context.CancelFunc
+	stopped          bool
+	entries          map[connectionID]*bindEntry
+	systems          map[string]*bindEntry
+	preBind          int
+	closing          int
+	dials            int
+	acceptors        int
+	setups           int
+	readers          int
+	writers          int
+	reconnects       int
+	timers           int
+	stopping         bool
+	stopDone         chan struct{}
+	stopErr          error
+	terminalCause    error
+	messages         *messageOwner
+	beforeAdmission  func()
+	internalTestHook func(string)
+	internalEvents   []InternalError
+	internalReports  int
+	internalTurn     bool
+	active           int
+	closeUsed        int
+	closeEvents      []*closeEvent
+	changed          chan struct{}
+	wantClose        bool
 
 	closeHandler     func(connectionInfo, error)
 	lifecycleLimit   int
@@ -105,24 +110,25 @@ type bindRegistry struct {
 }
 
 type bindEntry struct {
-	mu           sync.Mutex
-	owner        *bindRegistry
-	id           connectionID
-	conn         net.Conn
-	ctx          context.Context
-	cancel       context.CancelFunc
-	info         connectionInfo
-	reserved     bool
-	closeCredit  bool
-	published    bool
-	closed       bool
-	producerDone bool
-	boundPending bool
-	monitoring   bool
-	messages     *messageSession
-	busyAgreed   bool
-	handle       *connectionHandle
-	done         chan struct{}
+	mu            sync.Mutex
+	owner         *bindRegistry
+	id            connectionID
+	conn          net.Conn
+	ctx           context.Context
+	cancel        context.CancelFunc
+	info          connectionInfo
+	reserved      bool
+	closeCredit   bool
+	published     bool
+	closed        bool
+	internalCause error
+	producerDone  bool
+	boundPending  bool
+	monitoring    bool
+	messages      *messageSession
+	busyAgreed    bool
+	handle        *connectionHandle
+	done          chan struct{}
 }
 
 type closeEvent struct {
@@ -323,6 +329,11 @@ func (e *bindEntry) finishLocked(cause error) {
 	e.info.State = "closed"
 	r := e.owner
 	r.mu.Lock()
+	if e.internalCause != nil {
+		cause = e.internalCause
+	} else if r.terminalCause != nil {
+		cause = r.terminalCause
+	}
 	e.closeMessagesLocked(cause)
 	delete(r.entries, e.id)
 	if e.reserved && r.systems[e.info.Peer.SystemID] == e {
@@ -384,13 +395,16 @@ func (r *bindRegistry) connection(systemID string) (connection, bool) {
 	return connection{e.handle}, true
 }
 
-func (r *bindRegistry) stop() {
+func (r *bindRegistry) stop() { r.stopCause(errStopped) }
+
+func (r *bindRegistry) stopCause(cause error) {
 	r.mu.Lock()
 	if r.stopped {
 		r.mu.Unlock()
 		return
 	}
 	r.stopped = true
+	r.terminalCause = cause
 	entries := make([]*bindEntry, 0, len(r.entries))
 	for _, e := range r.entries {
 		entries = append(entries, e)
@@ -399,7 +413,7 @@ func (r *bindRegistry) stop() {
 	r.mu.Unlock()
 	r.cancel()
 	for _, e := range entries {
-		e.finish(errStopped)
+		e.finish(cause)
 	}
 }
 
@@ -426,7 +440,7 @@ func (r *bindRegistry) takeClose(ctx context.Context) (*closeEvent, error) {
 func (r *bindRegistry) waitQuiescent(ctx context.Context) error {
 	for {
 		r.mu.Lock()
-		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closeUsed == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0 && (r.messages == nil || r.messages.completionWorkers == 0 && r.messages.used.AsyncSlots == 0 && r.messages.used.ResponseBytes == 0 && r.messages.used.ApplicationBytes == 0)
+		done := r.stopped && len(r.entries) == 0 && r.preBind == 0 && r.closing == 0 && r.dials == 0 && r.acceptors == 0 && r.setups == 0 && r.readers == 0 && r.writers == 0 && r.reconnects == 0 && r.timers == 0 && r.closeUsed == 0 && r.internalReports == 0 && r.lifecycleWorkers == 0 && r.applicationWorkers == 0 && (r.messages == nil || r.messages.completionWorkers == 0 && r.messages.used.AsyncSlots == 0 && r.messages.used.ResponseBytes == 0 && r.messages.used.ApplicationBytes == 0)
 		changed := r.changed
 		r.mu.Unlock()
 		if done {

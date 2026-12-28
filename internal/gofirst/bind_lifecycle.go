@@ -11,10 +11,7 @@ func newCallbackBindRegistry(limits bindLimits, workers WorkerConfig, onClose fu
 }
 
 func (r *bindRegistry) startCloseWorkersLocked() {
-	if r.closeHandler == nil {
-		return
-	}
-	demand := r.lifecycleRunning + len(r.closeEvents)
+	demand := r.lifecycleRunning + len(r.closeEvents) + len(r.internalEvents)
 	for r.lifecycleWorkers < r.lifecycleLimit && r.lifecycleWorkers < demand {
 		r.lifecycleWorkers++
 		go r.runCloseWorker()
@@ -34,7 +31,20 @@ func (r *bindRegistry) runCloseWorker() {
 	defer timer.Stop()
 	for {
 		r.mu.Lock()
+		if len(r.internalEvents) != 0 && (r.internalTurn || len(r.closeEvents) == 0) {
+			event := r.internalEvents[0]
+			r.internalEvents[0] = InternalError{}
+			r.internalEvents = r.internalEvents[1:]
+			r.internalTurn = false
+			r.lifecycleRunning++
+			r.signalLocked()
+			r.mu.Unlock()
+			r.deliverInternal(event)
+			idleDeadline = time.Now().Add(r.lifecycleIdle)
+			continue
+		}
 		if len(r.closeEvents) != 0 {
+			r.internalTurn = true
 			event := r.closeEvents[0]
 			r.closeEvents[0] = nil
 			r.closeEvents = r.closeEvents[1:]

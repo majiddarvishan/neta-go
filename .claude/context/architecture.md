@@ -1,6 +1,6 @@
 # neta-go architecture
 
-## Current Go-first branch (2026-12-28; §102–105)
+## Current Go-first branch (2026-12-28; §102–106)
 
 Root `neta.go` is generated from **`internal/gofirst`**, not `internal/core`.
 `api.go` defines typed public role configs and generation-bound Connection/Reply/Token.
@@ -8,11 +8,13 @@ Root `neta.go` is generated from **`internal/gofirst`**, not `internal/core`.
 OnBound/OnClose delivery. `message_state/output/reader/dispatch` provide bounded message
 paths and independent completion dispatch; `message_timers.go` is separate from the
 writer. `message_stop/reconnect` supply the lifecycle paths exercised by Phase 2.
-The facade generator and examples consume the new API. Internal panic containment
-and OnInternalError reporting are not implemented. Phase 2 and Phase 3 acceptance
-is complete; the Busy lane uses a bounded sequence-only ring with separate queued /
-in-flight credit lifetimes. All 56 Phase 4–6 rows remain open. See `.codex/TASKS.md`
-and the Phase 3 acceptance report.
+The facade generator and examples consume the new API. Phase 4 is IN_PROGRESS:
+`message_internal.go` provides safe frame-local/Accept/Reply recovery boundaries and
+independent Lifecycle reports, not a blanket recovery of partially mutated shared
+state. Report saturation, producer bounds and Stop independence are not accepted.
+Phase 2 and Phase 3 acceptance is complete; the Busy lane uses a bounded sequence-only
+ring with separate queued / in-flight credit lifetimes. All 56 Phase 4–6 rows remain
+open. See `.codex/TASKS.md` and the Phase 4 progress report.
 
 ## Historical released engine map (2026-12-11; §95)
 

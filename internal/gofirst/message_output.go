@@ -221,6 +221,12 @@ func respond(owner *bindRegistry, token ResponseToken, payload []byte, status St
 	if err != nil {
 		return err
 	}
+	var replyIncident *internalIncident
+	defer func() {
+		if replyIncident != nil {
+			e.owner.containInternal(e, ScopeConnection, replyIncident)
+		}
+	}()
 	e.mu.Lock()
 	r := e.owner
 	r.mu.Lock()
@@ -238,7 +244,22 @@ func respond(owner *bindRegistry, token ResponseToken, payload []byte, status St
 	if err := e.outputCapacityLocked(len(payload), false, false, 0); err != nil {
 		return err
 	}
-	bytes, err := wire.EncodeStreamResponse(token.sequence, wire.CommandStatus(status), payload)
+	var bytes []byte
+	var incident *internalIncident
+	err, incident = captureInternal(func() error {
+		r.internalCheckpoint("reply.encode")
+		var encodeErr error
+		bytes, encodeErr = wire.EncodeStreamResponse(token.sequence, wire.CommandStatus(status), payload)
+		return encodeErr
+	})
+	if incident != nil {
+		// Unlock before containment/reporting; no credits or queues have changed.
+		// The outer defer is registered before the unlock defers below.
+		e.internalCause = incident.cause
+		r.registerInternalLocked(incident)
+		replyIncident = incident
+		return err
+	}
 	if err != nil {
 		return ErrInvalidArgument
 	}
@@ -292,7 +313,7 @@ func (e *bindEntry) writeMessages(socket net.Conn) {
 		r := e.owner
 		r.mu.Lock()
 		m := e.messages
-		if e.closed {
+		if e.closed || e.internalCause != nil || r.stopped {
 			r.mu.Unlock()
 			e.mu.Unlock()
 			return
@@ -343,13 +364,15 @@ func (e *bindEntry) writeMessages(socket net.Conn) {
 		e.signalMessagesLocked()
 		r.mu.Unlock()
 		e.mu.Unlock()
-		err := socket.SetWriteDeadline(deadline)
-		if err == nil {
-			err = writeBind(socket, frame.bytes)
-		}
-		if err == nil {
-			err = socket.SetWriteDeadline(time.Time{})
-		}
+		err := e.internalIO("writer.frame", func() error {
+			if err := socket.SetWriteDeadline(deadline); err != nil {
+				return err
+			}
+			if err := writeBind(socket, frame.bytes); err != nil {
+				return err
+			}
+			return socket.SetWriteDeadline(time.Time{})
+		})
 		if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
 			err = fmt.Errorf("%w: %v", ErrWriteTimeout, err)
 		}

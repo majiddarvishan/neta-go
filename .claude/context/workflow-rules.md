@@ -17,7 +17,9 @@ run as an owner-gated, evidence-driven process; these rules are as important as 
   changing the runtime in Phase 2. Phase 2 was started under §103 and continued
   through row 209 under §104; the root facade now exposes `internal/gofirst`.
   Rows 201–209 and Phase 3 rows 301–307 have recorded local acceptance evidence (§104–105);
-  the 56 Phase 4–6 rows remain open.
+  Phase 4 rows 401–425 started under §106 from `665dcdc` on 2026-12-28;
+  the 56 Phase 4–6 rows remain open pending their own acceptance. Phase 4 start
+  does not authorize automatic commit/push or starting Phase 5.
   Keep later rows OPEN/PARTIAL until their own full acceptance tests exist.
   This supersedes the older freeze only within the
   approved redesign; C++ changes, release and heavy performance runs remain separate.

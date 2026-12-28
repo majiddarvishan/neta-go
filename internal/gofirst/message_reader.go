@@ -27,19 +27,27 @@ func discardMessage(socket net.Conn, n int64) error {
 func (e *bindEntry) readMessages(socket net.Conn) error {
 	settings := e.owner.messages.settings.session
 	for {
-		var bytes [wire.HeaderSize]byte
-		if _, err := io.ReadFull(socket, bytes[:1]); err != nil {
-			return err
-		}
-		if err := socket.SetReadDeadline(time.Now().Add(*settings.FrameAssemblyTimeout)); err != nil {
-			return err
-		}
-		if _, err := io.ReadFull(socket, bytes[1:]); err != nil {
-			return err
-		}
-		header, err := wire.ParseHeader(bytes[:])
+		var header wire.Header
+		err := e.internalIO("reader.header", func() error {
+			var bytes [wire.HeaderSize]byte
+			if _, err := io.ReadFull(socket, bytes[:1]); err != nil {
+				return err
+			}
+			if err := socket.SetReadDeadline(time.Now().Add(*settings.FrameAssemblyTimeout)); err != nil {
+				return err
+			}
+			if _, err := io.ReadFull(socket, bytes[1:]); err != nil {
+				return err
+			}
+			var parseErr error
+			header, parseErr = wire.ParseHeader(bytes[:])
+			if parseErr != nil {
+				return fmt.Errorf("%w: %v", ErrProtocol, parseErr)
+			}
+			return nil
+		})
 		if err != nil {
-			return fmt.Errorf("%w: %v", ErrProtocol, err)
+			return err
 		}
 		if header.Sequence == 0 {
 			return ErrProtocol
@@ -73,7 +81,7 @@ func (e *bindEntry) readMessages(socket net.Conn) error {
 				return err
 			}
 		}
-		if err := socket.SetReadDeadline(time.Time{}); err != nil {
+		if err := e.internalIO("reader.deadline", func() error { return socket.SetReadDeadline(time.Time{}) }); err != nil {
 			return err
 		}
 	}
@@ -155,12 +163,12 @@ func (e *bindEntry) readRequest(socket net.Conn, header wire.Header) error {
 	if !r.messages.server && e.info.Peer.BindType == wire.BindUniDirectional {
 		r.mu.Unlock()
 		e.mu.Unlock()
-		return discardMessage(socket, int64(header.Length)-wire.HeaderSize)
+		return e.discardInternal(socket, int64(header.Length)-wire.HeaderSize)
 	}
 	if r.stopping || e.messages.draining {
 		r.mu.Unlock()
 		e.mu.Unlock()
-		return discardMessage(socket, int64(header.Length)-wire.HeaderSize)
+		return e.discardInternal(socket, int64(header.Length)-wire.HeaderSize)
 	}
 	err := e.reserveIncomingLocked(int64(header.Length))
 	if err == nil {
@@ -173,7 +181,7 @@ func (e *bindEntry) readRequest(socket net.Conn, header wire.Header) error {
 		if !busy {
 			return err
 		}
-		if err := discardMessage(socket, int64(header.Length)-wire.HeaderSize); err != nil {
+		if err := e.discardInternal(socket, int64(header.Length)-wire.HeaderSize); err != nil {
 			return err
 		}
 		e.mu.Lock()
@@ -186,7 +194,10 @@ func (e *bindEntry) readRequest(socket net.Conn, header wire.Header) error {
 		return err
 	}
 	payload := make([]byte, int(header.Length)-wire.HeaderSize)
-	_, readErr := io.ReadFull(socket, payload)
+	readErr := e.internalIO("reader.request-body", func() error {
+		_, err := io.ReadFull(socket, payload)
+		return err
+	})
 	e.mu.Lock()
 	r.mu.Lock()
 	defer e.mu.Unlock()
@@ -232,7 +243,7 @@ func (e *bindEntry) readResponse(socket net.Conn, header wire.Header) error {
 		o.used.LateResponses++
 		r.mu.Unlock()
 		e.mu.Unlock()
-		return discardMessage(socket, int64(header.Length)-wire.HeaderSize)
+		return e.discardInternal(socket, int64(header.Length)-wire.HeaderSize)
 	}
 	p.reading = true
 	oversize := int(header.Length)-wire.HeaderSize > p.max
@@ -247,10 +258,13 @@ func (e *bindEntry) readResponse(socket net.Conn, header wire.Header) error {
 	var payload []byte
 	var err error
 	if oversize {
-		err = discardMessage(socket, int64(header.Length)-wire.HeaderSize)
+		err = e.discardInternal(socket, int64(header.Length)-wire.HeaderSize)
 	} else {
 		payload = make([]byte, int(header.Length)-wire.HeaderSize)
-		_, err = io.ReadFull(socket, payload)
+		err = e.internalIO("reader.response-body", func() error {
+			_, readErr := io.ReadFull(socket, payload)
+			return readErr
+		})
 	}
 	e.mu.Lock()
 	r.mu.Lock()

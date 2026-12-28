@@ -144,6 +144,9 @@ func selectedEntry(c connection, fence bool) (*bindEntry, error) {
 }
 
 func (e *bindEntry) checkSendLocked(fence, reply bool) error {
+	if e.internalCause != nil {
+		return e.internalCause
+	}
 	r := e.owner
 	if e.closed || !e.published || r.systems[e.info.Peer.SystemID] != e {
 		if fence {

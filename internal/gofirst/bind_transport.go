@@ -279,7 +279,7 @@ func runAccept(r *bindRegistry, listener net.Listener, cfg serverBindConfig, bou
 	defer stopListener()
 	var retry time.Duration
 	for {
-		socket, err := listener.Accept()
+		socket, err := r.acceptInternal(listener)
 		if err != nil {
 			if socket != nil {
 				_ = socket.Close()

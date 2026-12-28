@@ -35,10 +35,20 @@ than this file whenever they disagree.
   Manifest: `artifacts/go-first-phase3-20261228-verified/manifest.json`;
   report: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE3_2026-12-28.md`.
   Completion docs were committed as `12c6d9c4bc6751ad54b11081b08f60fd8d03de6e`.
-  The owner authorized committing continuation notes and pushing the working branch;
-  verify the push result from Git. Phase 4 has not started; next is row
-  401 after the owner's instruction. All 56 Phase 4–6 rows remain open.
-  Internal panic containment and OnInternalError reporting are still not implemented.
+  Continuation commit `665dcdc3f582fdcf1c8b2531f5da03f40492b22b` was pushed and verified.
+  Phase 4 rows 401–425 started under §106 on 2026-12-28 at that clean HEAD.
+  Controlled tests and safe-boundary internal panic containment/reporting are in progress.
+  PASS_LOCAL_PHASE4_CHECKS: 38 focused top-level / 480 leaves; race/shuffle ×20
+  (2980 top-level / 17480 test leaves plus one Example), make ci, tooling/cluster
+  and real restart/reconnect smoke. Input fingerprint (198 files):
+  `690d0ef962c746563d0a58b6bfc09d7da23120ab86c8b969f8404330a3bac70a`.
+  Report: `.codex/archive/rev-2026-12/NETA_GO_GO_FIRST_PHASE4_2026-12-28.md`.
+  Next: finish internal recovery boundaries and producer/report saturation with
+  Stop independence; then capture final Phase 4 acceptance. All 56 Phase 4–6
+  rows remain open; no background tasks remain. On 2026-12-28 the owner authorized
+  committing/pushing this WIP and continuation records to the current branch. Consult
+  Git and the newest HANDOFF entry for the result; future automatic commits/pushes
+  are not authorized.
 - Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.
   Phase 1 does not change production Go, API, wire or defaults.
 - Phase Q qualification remains separate; no performance acceptance, heavy R5 run,
