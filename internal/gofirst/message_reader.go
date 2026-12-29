@@ -25,6 +25,8 @@ func discardMessage(socket net.Conn, n int64) error {
 }
 
 func (e *bindEntry) readMessages(socket net.Conn) error {
+	reader := newMessageReadConn(socket)
+	socket = reader
 	settings := e.owner.messages.settings.session
 	for {
 		var header wire.Header
@@ -33,7 +35,7 @@ func (e *bindEntry) readMessages(socket net.Conn) error {
 			if _, err := io.ReadFull(socket, bytes[:1]); err != nil {
 				return err
 			}
-			if err := socket.SetReadDeadline(time.Now().Add(*settings.FrameAssemblyTimeout)); err != nil {
+			if err := socket.SetReadDeadline(reader.frameStarted().Add(*settings.FrameAssemblyTimeout)); err != nil {
 				return err
 			}
 			if _, err := io.ReadFull(socket, bytes[1:]); err != nil {

@@ -172,12 +172,18 @@ func (e *bindEntry) internalIO(point string, work func() error) error {
 		r.signalLocked()
 		r.mu.Unlock()
 	}()
+	return e.internalIOWork(point, work)
+}
+
+// internalIOWork requires a registered internalActive operation and no runtime
+// locks. The caller must retire the operation after its work and local cleanup.
+func (e *bindEntry) internalIOWork(point string, work func() error) error {
 	err, incident := captureInternal(func() error {
-		r.internalCheckpoint(point)
+		e.owner.internalCheckpoint(point)
 		return work()
 	})
 	if incident != nil {
-		r.containInternal(e, ScopeConnection, incident)
+		e.owner.containInternal(e, ScopeConnection, incident)
 	}
 	return err
 }

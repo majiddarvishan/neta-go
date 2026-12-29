@@ -36,6 +36,8 @@ func (r *bindRegistry) runIncoming(entry *bindEntry) {
 	m.appRunning++
 	r.applicationRunning++
 	entry.readyApplicationLocked()
+	// The entry can already be ready again before this claim counts as running.
+	r.startBoundWorkersLocked()
 	entry.signalMessagesLocked()
 	r.mu.Unlock()
 	entry.mu.Unlock()
@@ -138,6 +140,8 @@ func (r *bindRegistry) runCompletion(entry *bindEntry) {
 	m.completionRunning++
 	r.messages.completionRunning++
 	entry.readyCompletionLocked()
+	// The entry can already be ready again before this claim counts as running.
+	r.startCompletionLocked()
 	r.mu.Unlock()
 	entry.mu.Unlock()
 	defer entry.finishConsumer(p)

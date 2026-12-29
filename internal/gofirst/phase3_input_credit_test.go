@@ -11,19 +11,6 @@ import (
 	"github.com/majiddarvishan/neta-go/internal/wire"
 )
 
-type phase3BodyReadConn struct {
-	net.Conn
-	entered chan struct{}
-	once    sync.Once
-}
-
-func (c *phase3BodyReadConn) Read(p []byte) (int, error) {
-	if len(p) == 90 {
-		c.once.Do(func() { close(c.entered) })
-	}
-	return c.Conn.Read(p)
-}
-
 func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 	for _, role := range []string{"client", "server"} {
 		for _, ending := range []string{"eof", "assembly-timeout"} {
@@ -32,8 +19,15 @@ func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 				idle, assembly := time.Duration(0), 200*time.Millisecond
 				session := SessionConfig{EnquireIdle: &idle, FrameAssemblyTimeout: &assembly}
 				h := Handlers{OnRequest: func(IncomingRequest) { calls.Add(1) }}
-				bodyRead := make(chan struct{})
-				wrap := func(c net.Conn) net.Conn { return &phase3BodyReadConn{Conn: c, entered: bodyRead} }
+				bodyRead, bodyContinue := make(chan struct{}), make(chan struct{})
+				releaseBody := sync.OnceFunc(func() { close(bodyContinue) })
+				var bodyOnce sync.Once
+				observeBody := func(point string) {
+					if point == "reader.request-body" {
+						bodyOnce.Do(func() { close(bodyRead) })
+						<-bodyContinue
+					}
+				}
 				var r *bindRegistry
 				var conn Connection
 				var peer net.Conn
@@ -42,13 +36,14 @@ func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 				if role == "client" {
 					socket, remote := net.Pipe()
 					peer = remote
-					client, err := NewClient(ClientConfig{Address: "pipe:1", SystemID: "partial", Session: session, Handlers: h, DialContext: func(context.Context, string, string) (net.Conn, error) { return wrap(socket), nil }})
+					client, err := NewClient(ClientConfig{Address: "pipe:1", SystemID: "partial", Session: session, Handlers: h, DialContext: func(context.Context, string, string) (net.Conn, error) { return socket, nil }})
 					if err != nil {
 						t.Fatal(err)
 					}
 					shutdown = client.owner.shutdown
 					wait = client.WaitCallbacks
 					r = client.owner.connector.owner
+					r.internalTestHook = observeBody
 					binding := make(chan error, 1)
 					go func() { binding <- phase2AnswerClient(peer, version2, wire.BindBiDirectional) }()
 					if err := client.Connect(context.Background()); err != nil {
@@ -60,7 +55,6 @@ func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 					conn, _ = client.Connection()
 				} else {
 					listener := phase2OwnerListener(t)
-					listener.wrap = wrap
 					server, err := NewServer(ServerConfig{Listener: listener, Session: session, Handlers: h})
 					if err != nil {
 						t.Fatal(err)
@@ -68,6 +62,7 @@ func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 					shutdown = server.owner.shutdown
 					wait = server.WaitCallbacks
 					r = server.owner.owner
+					r.internalTestHook = observeBody
 					if err := server.Start(); err != nil {
 						t.Fatal(err)
 					}
@@ -84,6 +79,7 @@ func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 					conn, _ = server.Connection("partial")
 				}
 				t.Cleanup(func() {
+					releaseBody()
 					_ = peer.Close()
 					shutdown()
 					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -94,9 +90,9 @@ func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 				})
 				frame, _ := wire.EncodeStreamRequest(77, make([]byte, 90))
 				phase3WriteWire(t, peer, frame[:11])
-				// Body Read starts strictly after reservation. A successful peer
-				// Write alone does not establish that order on TCP, and the
-				// private changed channel need not signal unfinished assembly.
+				// Read-ahead can consume bytes before reservation. The body
+				// checkpoint, outside runtime locks, proves the credit lifetime
+				// independently of socket Read sizes or deadline scheduling.
 				phase2Receive(t, bodyRead)
 				for _, stats := range []Stats{ownerStats(r), conn.Stats()} {
 					if stats.InboundQueueFrames != 1 || stats.InboundQueueBytes != 100 || stats.ApplicationBytes != 100 {
@@ -106,6 +102,7 @@ func TestPhase3IncompleteInboundFrameReturnsBothCredits(t *testing.T) {
 				if ending == "eof" {
 					_ = peer.Close()
 				}
+				releaseBody()
 				phase2AwaitRegistry(t, r, func() bool { return r.active == 0 && r.readers == 0 && r.writers == 0 && r.timers == 0 })
 				phase3AssertNoCredits(t, conn.Stats())
 				phase3AssertNoCredits(t, ownerStats(r))

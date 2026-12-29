@@ -213,16 +213,21 @@ func phase3InboundRequest(t *testing.T, p *phase3InboundPeer, sequence uint32, s
 	phase3InboundWrite(t, p.raw, frame)
 }
 
-// Writing a subsequent header proves the preceding request's read/decision has
-// returned, even with Writer blocked. An unmatched response produces no output;
-// its LateResponses increment is intentionally outside capacity assertions.
+// Read-ahead can finish a peer Write before the preceding admission returns.
+// Joining the unmatched response's counter proves processing, not just receipt.
 func phase3InboundReadBarrier(t *testing.T, p *phase3InboundPeer) {
 	t.Helper()
+	before := p.conn.Stats().LateResponses
+	entry, err := selectedEntry(p.conn.conn, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	frame, err := wire.EncodeStreamResponse(0xfffffff0, wire.StatusOK, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	phase3InboundWrite(t, p.raw, frame)
+	phase3InboundAwait(t, entry.owner, p.conn.Stats, func(s Stats) bool { return s.LateResponses == before+1 })
 }
 
 func phase3InboundBusy(t *testing.T, p *phase3InboundPeer, sequence uint32) {

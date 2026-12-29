@@ -308,11 +308,12 @@ func (e *bindEntry) controlLocked(command wire.CommandID, sequence uint32, busy,
 }
 
 func (e *bindEntry) writeMessages(socket net.Conn) {
-	defer func() { e.owner.mu.Lock(); e.owner.writers--; e.owner.signalLocked(); e.owner.mu.Unlock() }()
+	r := e.owner
+	defer func() { r.mu.Lock(); r.writers--; r.signalLocked(); r.mu.Unlock() }()
+	// Carry the accounting locks into the next selection, never across I/O or wait.
+	e.mu.Lock()
+	r.mu.Lock()
 	for {
-		e.mu.Lock()
-		r := e.owner
-		r.mu.Lock()
 		m := e.messages
 		if e.closed || e.internalCause != nil || r.stopped {
 			r.mu.Unlock()
@@ -360,15 +361,18 @@ func (e *bindEntry) writeMessages(socket net.Conn) {
 			case <-r.workerStop:
 			case <-e.done:
 			}
+			e.mu.Lock()
+			r.mu.Lock()
 			continue
 		}
 		e.releaseOutputLocked(frame, false)
 		frame.writing = true
+		e.internalActive++
 		deadline := now.Add(*r.messages.settings.session.WriteTimeout)
 		e.signalMessagesLocked()
 		r.mu.Unlock()
 		e.mu.Unlock()
-		err := e.internalIO("writer.frame", func() error {
+		err := e.internalIOWork("writer.frame", func() error {
 			if err := socket.SetWriteDeadline(deadline); err != nil {
 				return err
 			}
@@ -387,15 +391,19 @@ func (e *bindEntry) writeMessages(socket net.Conn) {
 			r.messages.used.BusySent++
 		}
 		e.releaseOutputLocked(frame, true)
+		e.internalActive--
+		e.releaseInternalSourceLocked()
 		m.lastActivity = time.Now()
 		e.signalMessagesLocked()
-		r.mu.Unlock()
-		e.mu.Unlock()
 		if err != nil {
+			r.mu.Unlock()
+			e.mu.Unlock()
 			e.finish(err)
 			return
 		}
 		if frame.closeAfter {
+			r.mu.Unlock()
+			e.mu.Unlock()
 			e.finish(ErrClosed)
 			return
 		}
