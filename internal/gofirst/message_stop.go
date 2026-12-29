@@ -9,6 +9,7 @@ func stopMessageOwner(ctx context.Context, r *bindRegistry, shutdown func()) err
 	r.mu.Lock()
 	initiator := r.stopDone == nil
 	if initiator {
+		r.stopGraceDone = ctx.Done()
 		r.stopDone = make(chan struct{})
 		r.stopping = true
 		r.setups++

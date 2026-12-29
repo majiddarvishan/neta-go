@@ -80,6 +80,7 @@ type bindRegistry struct {
 	reconnects       int
 	timers           int
 	stopping         bool
+	stopGraceDone    <-chan struct{} // Only the initiating Stop can end the reply window.
 	stopDone         chan struct{}
 	stopErr          error
 	terminalCause    error
@@ -382,8 +383,11 @@ func (e *bindEntry) finishLocked(cause error) {
 		r.active--
 		if e.messages != nil {
 			e.messages.used.ActiveSessions = 0
+			// An incomplete Unbind can end with a normally retryable transport error.
+			if !e.messages.draining {
+				r.startReconnectLocked(cause)
+			}
 		}
-		r.startReconnectLocked(cause)
 	}
 	var event *closeEvent
 	if e.closeCredit {

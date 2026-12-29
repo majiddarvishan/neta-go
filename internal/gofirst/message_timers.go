@@ -25,6 +25,12 @@ func (e *bindEntry) nextTimerDeadlineLocked() time.Time {
 	return wake
 }
 
+func (e *bindEntry) timeoutRequestLocked(p *pendingRequest) {
+	e.messages.used.RequestTimeouts++
+	e.owner.messages.used.RequestTimeouts++
+	e.completeLocked(p, Response{}, ErrRequestTimeout)
+}
+
 func (e *bindEntry) runMessageTimers() {
 	defer func() { e.owner.mu.Lock(); e.owner.timers--; e.owner.signalLocked(); e.owner.mu.Unlock() }()
 	timer := time.NewTimer(time.Hour)
@@ -47,10 +53,7 @@ func (e *bindEntry) runMessageTimers() {
 		m := e.messages
 		now := time.Now()
 		for len(m.deadlines) != 0 && !now.Before(m.deadlines[0].deadline) {
-			p := m.deadlines[0]
-			m.used.RequestTimeouts++
-			r.messages.used.RequestTimeouts++
-			e.completeLocked(p, Response{}, ErrRequestTimeout)
+			e.timeoutRequestLocked(m.deadlines[0])
 		}
 		if !m.probeDeadline.IsZero() && !now.Before(m.probeDeadline) {
 			r.mu.Unlock()

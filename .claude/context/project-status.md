@@ -1,9 +1,26 @@
-# Project status (updated 2026-12-28; source: `.codex/TASKS.md`, `.codex/HANDOFF.md`)
+# Project status (updated 2026-12-29; source: `.codex/TASKS.md`, `.codex/HANDOFF.md`)
 
 Always re-read the top of `.codex/HANDOFF.md` and `.codex/TASKS.md` before acting: they are newer
 than this file whenever they disagree.
 
 ## Go-first redesign — current work
+
+- The 72 Phase 1–5 rows and GF-601 have historical local evidence. `GF-IMPL-AUDIT`
+  mapped D-001..D-079 on `fe0f773`. Under §127 all four reproduced defects were fixed:
+  queued sends after expiry/cancellation (GF-FIX-016), late reply admission during Stop
+  (029), reconnect after intentional Unbind (022), and unused response credits (034).
+  The original audit probes, new regressions and `make ci` passed locally on working
+  inputs above that HEAD, not on a final PR SHA. See `.codex/TASKS.md` and
+  `.codex/archive/rev-2026-12/NETA_GO_GF_FIXES_2026-12-29.md`. §128 closed both evidence gaps:
+  D-020 default/custom accounting boundaries and live buffer retention, and D-036
+  application-side stale result suppression over TCP. Focused race/shuffle ×20 and
+  `make ci` passed locally without further production changes. See
+  `.codex/archive/rev-2026-12/NETA_GO_GF_EVIDENCE_2026-12-29.md`.
+  The IO and writer fixes (§120/122) and separate local
+  capture/pacing/health assessments (§125) are recorded through `fe0f773`.
+  Reply diagnosis, generator validity and full evaluation remain open; GF-604 is on HOLD.
+
+### Earlier evidence through §114 (2026-12-28)
 
 - The owner approved D-001..D-079 in `DESIGN-DECISIONS.fa.md` and started Phase 1 on
   2026-12-27 (`.codex/DECISION_LOG.md` §102). The earlier D-079 deferral has ended.
@@ -82,9 +99,8 @@ than this file whenever they disagree.
   `d074b2ce79f0aca7ba8ff553f31d9d378536af087c49414bf021d12567b72504`.
   Requested summary updates to `.claude/CLAUDE.md` and `workflow-rules.md` were
   denied by tool permissions and were not retried; `.codex` remains authoritative.
-  Current report: `.codex/archive/rev-2026-12/NETA_GO_R5_TCP_FIX_2026-12-28.md`.
-  New changes remain uncommitted/unpushed. No automatic commit/push, PR, release or
-  tag change is authorized.
+  Report at §114: `.codex/archive/rev-2026-12/NETA_GO_R5_TCP_FIX_2026-12-28.md`.
+  No automatic commit/push, PR, release or tag change is authorized.
 - Comparison reference: v1.3.0 at `4ac9974e6a55fb84804657ee181d6f4ab324aa2f`.
   Phase 1 does not change production Go, API, wire or defaults.
 - Phase Q qualification remains separate; no performance acceptance, heavy R5 run,

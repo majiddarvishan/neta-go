@@ -72,9 +72,9 @@ func requestOn(ctx context.Context, conn connection, payload []byte, done Comple
 		e.mu.Unlock()
 		return Response{}, &RequestError{NotSent, ErrInvalidArgument}
 	}
-	p := &pendingRequest{sequence: sequence, max: max, async: async, done: done,
+	p := &pendingRequest{sequence: sequence, max: max, async: async, done: done, ctx: ctx,
 		result: make(chan requestResult, 1), deadline: time.Now().Add(*r.messages.settings.session.RequestTimeout), deadlineIndex: -1, credit: int64(max + wire.HeaderSize)}
-	frame := &outgoingFrame{bytes: frameBytes, queued: true}
+	frame := &outgoingFrame{bytes: frameBytes, queued: true, request: p}
 	p.frame = frame
 	m, o := e.messages, r.messages
 	m.pending[sequence] = p
@@ -264,6 +264,12 @@ func respond(owner *bindRegistry, token ResponseToken, payload []byte, status St
 	if err != nil {
 		return ErrInvalidArgument
 	}
+	// Stop may expire during encoding, before teardown can acquire the locks.
+	select {
+	case <-r.stopGraceDone:
+		return ErrStopping
+	default:
+	}
 	e.acceptOutputLocked(&outgoingFrame{bytes: bytes, queued: true})
 	if token.credit.consumed.CompareAndSwap(false, true) {
 		e.messages.opportunities--
@@ -349,6 +355,19 @@ func (e *bindEntry) writeMessages(socket net.Conn) {
 			}
 		case len(m.out) > 0:
 			frame = m.out[0]
+			// The timer and context callback may still be waiting for these locks.
+			if p := frame.request; p != nil {
+				if err := p.ctx.Err(); err != nil {
+					e.completeLocked(p, Response{}, err)
+					continue
+				}
+				if !now.Before(p.deadline) {
+					e.timeoutRequestLocked(p)
+					continue
+				}
+				frame.request = nil
+				p.ctx = nil
+			}
 			m.out[0] = nil
 			m.out = m.out[1:]
 			m.busyBurst = 0

@@ -2,6 +2,7 @@ package gofirst
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -62,6 +63,7 @@ type pendingRequest struct {
 	result                           chan requestResult
 	value                            requestResult
 	frame                            *outgoingFrame
+	ctx                              context.Context
 	stopCancel                       func() bool
 	completed, reading, consumerDone bool
 	credit                           int64
@@ -69,6 +71,7 @@ type pendingRequest struct {
 
 type outgoingFrame struct {
 	bytes           []byte
+	request         *pendingRequest // Only while a response-bearing request is queued.
 	queued, writing bool
 	kind            uint8
 	closeAfter      bool
@@ -178,7 +181,8 @@ func (e *bindEntry) checkSendLocked(fence, reply bool) error {
 }
 
 func (e *bindEntry) releaseResponseLocked(p *pendingRequest) {
-	if p.consumerDone && !p.reading && p.credit != 0 {
+	// An error has no response for the consumer, but the reader may still own its buffer.
+	if !p.reading && (p.consumerDone || p.value.err != nil) && p.credit != 0 {
 		e.messages.used.ResponseBytes -= p.credit
 		e.owner.messages.used.ResponseBytes -= p.credit
 		p.credit = 0
@@ -197,24 +201,28 @@ func (e *bindEntry) completeLocked(p *pendingRequest, response Response, cause e
 	o.used.Pending--
 	if p.stopCancel != nil {
 		p.stopCancel()
+		p.stopCancel = nil
 	}
+	p.ctx = nil
+	p.frame.request = nil
 	if cause != nil {
 		state := Unknown
 		if p.frame.queued {
 			state = NotSent
-			for i, frame := range m.out {
-				if frame == p.frame {
-					copy(m.out[i:], m.out[i+1:])
-					m.out[len(m.out)-1] = nil
-					m.out = m.out[:len(m.out)-1]
-					break
-				}
+			if i := slices.Index(m.out, p.frame); i == 0 {
+				m.out[0] = nil
+				m.out = m.out[1:]
+			} else {
+				m.out = slices.Delete(m.out, i, i+1)
 			}
 			e.releaseOutputLocked(p.frame, true)
 		}
 		cause = &RequestError{state, cause}
 	}
 	p.value = requestResult{response, cause}
+	if cause != nil {
+		e.releaseResponseLocked(p)
+	}
 	if p.async {
 		m.completed = append(m.completed, p)
 		e.readyCompletionLocked()
